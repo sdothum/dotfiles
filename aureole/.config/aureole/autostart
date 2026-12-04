@@ -49,7 +49,7 @@ sleep 1  # settle pipewire for mpd server connection
 MPDCFG=$XDG_CONFIG_HOME/mpd/mpd.conf
 void 'runit' && dbus-run-session mpd $MPDCFG 2>/dev/null || { sv -u check mpd || dbus-run-session mpd $MPDCFG 2>/dev/null; }
 
-if [ "$(mpc queued)" ] ;then
+if [ "$(mpc current)" ] ;then
 	void 'runit' && (sleep 3; for i in play toggle toggle ;do mpc $i >/dev/null ;done; mpc:settings) &  # mpd tickling required to connect to pipewire
 else
 	piano  # nano hi resolution stream

@@ -90,7 +90,7 @@ currently() {
 SPC=" "  # U+00a0 monospace cell width
 
 # cpu_stat() { stat="$cpu_usage ${STATPAD}$cpu_speed ${STATPAD}$cpu_temp ${STATPAD}$mem_usage${TAG_PAD}"; }
-cpu_stat() { stat="%{F$ACTIVE_FG}$cpu_usage${SEP}$cpu_speed  $cpu_temp${SEP}$mem_usage%{F-}"; }
+cpu_stat() { stat="%{F$ACTIVE_FG}$cpu_usage${SEP}$cpu_speed${SEP}$cpu_temp${SEP}$mem_usage%{F-}"; }
 
 caps() {
 	if capslock ;then
@@ -141,9 +141,9 @@ cpu_usage() {
 }
 
 if [ "$(recipe statusbar)" = 'average' ] ;then
-	cpu_freq() { awk '{sum+=$1; count++} END {if (count > 0) printf "C%4.2fɢʜz\n", sum/count/1000000}' /sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq; }
+	cpu_freq() { awk '{sum+=$1; count++} END {if (count > 0) printf "C%4.2f ɢʜz\n", sum/count/1000000}' /sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq; }
 else
-	cpu_freq() { awk '$1>max {max=$1} END {printf "C%4.2fɢʜz\n", max/1000000}' /sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq; }
+	cpu_freq() { awk '$1>max {max=$1} END {printf "C%4.2f ɢʜz\n", max/1000000}' /sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq; }
 fi
 
 for h in /sys/class/hwmon/hwmon*; do
@@ -152,7 +152,7 @@ for h in /sys/class/hwmon/hwmon*; do
 done
 cpu_temp()  { awk '{printf "T%4.1f°c\n", $1/1000}' $SENSOR/temp1_input; }
 
-mem_usage() { awk '/MemTotal/{t=$2} /MemAvailable/{a=$2; printf "M%4.2fɢʙ\n", (t-a)/1024/1024}' /proc/meminfo; }
+mem_usage() { awk '/MemTotal/{t=$2} /MemAvailable/{a=$2; printf "M%4.2f ɢʙ\n", (t-a)/1024/1024}' /proc/meminfo; }
 
 # cpu usage, cpu frequency/temperature, memory usage stats
 while : ;do cpu_usage >$STREAM; sleep 1 ;done &

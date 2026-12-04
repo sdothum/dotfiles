@@ -143,10 +143,12 @@ super + 6
 	aether window size viewport  # half screen mono
 
 super + {1,2,3}
-	aether window tile 3 {1,2,3}
+	[ $(aether layout bias) = 'right' ] && col={3,2,1} || col={1,2,3} ;\
+	aether window tile 3 $col
 
 super + {4,8,7,9}
-	aether window tile 4 {1,2,3,4}
+	[ $(aether layout bias) = 'right' ] && col={4,3,2,1} || col={1,2,3,4} ;\
+	aether window tile 4 $col
 
 super + shift + {t,s}
 	aether window tile {left,right}
@@ -234,12 +236,10 @@ super + {d,n,m,p,l,f}
 	aether window snap {top left,top,top right,bottom left,bottom,bottom right}
 
 super + {t,s}
-	side="{left,right}" ;\
-	aether window snap $side
+	aether window snap {left,right}
 
 super + ctrl + {t,s}
-	side="{left,right}" ;\
-	aether window spread $side
+	aether window spread {left,right}
 
 super + r ; {super + r,r,R,t,s}
 	aether window snap center {_,horizontal,vertical,left,right}
