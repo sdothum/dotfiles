@@ -10,6 +10,8 @@
 # libXrandr-devel     # herbstluftwm
 # libXfixes-devel     # herbstluftwm
 # libXft-devel        # herbstluftwm
+  c-ares
+  c-ares-devel
 
 
 = c

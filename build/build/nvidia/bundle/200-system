@@ -45,6 +45,7 @@ m chimera-dinit  # supercedes above runit-dinit
 # dmidecode
 # intel-ucode
 # iucode-tools  # intel specific
+  cpupower
   inxi
   lm_sensors
 m powerpanel
@@ -53,7 +54,6 @@ m powerpanel
 = power
 = ═════
 # acpi          [laptop]
-# cpupower      [laptop]
 # tlp           [laptop]
 # xfce4-power-manager
 
