@@ -225,11 +225,22 @@ right, near, center, top or bottom. AXIS may be left, right, horizontal or
 vertical where applicable (for example center horizontal or top left)\.
 .
 .IP "\(bu" 4
-\fBwindow spread POSITION [QUALIFIERS] [WINID]\fR: Place the target without
-resizing. POSITION is left, right, center, a column number, or COLUMNS COLUMN.
-Optional \-\-rows ROWS and \-\-row ROW choose a grid row; top or bottom may
-select the row. A lone number selects a column in an automatically sized grid.
-With COLUMNS, COLUMN may be numeric, left, right or center\.
+\fBwindow spread left|center|right [\-\-rows ROWS] [\-\-row ROW]
+[WINID]\fR: Automatically choose the maximum column count fitting the current
+client width and grid gaps in the usable screen. Left and right choose physical
+extremes. Center chooses the unique middle for odd counts and the authoritative
+layout-bias side for even counts. Capacity is at least one. Initial horizontal
+position does not affect selection; unchanged inputs repeat the same geometry.
+.
+.IP "\(bu" 4
+\fBwindow spread COLUMNS [COLUMN] [top|bottom] [\-\-rows ROWS]
+[\-\-row ROW] [WINID]\fR: Keep client dimensions and center in the selected
+cell, including overhang in either dimension. Numeric COLUMN is bias-relative
+and defaults to COLUMNS, matching window tile shorthand. The optional named row
+requires explicit COLUMNS COLUMN: top selects row 1, bottom selects ROWS.
+An explicit \-\-row overrides a named row. Mixed cardinal/numeric column
+selectors such as spread left 2 are rejected. Seven arguments at most may
+follow window spread; each qualifier name and value counts separately\.
 .
 .IP "\(bu" 4
 \fBwindow stack\fR [\fIwinid\fR]: Print the overlap\-connected stack for a
@@ -342,9 +353,12 @@ clients, or all clients with \-\-all, preserving focus\.
 .
 .IP "\(bu" 4
 \fBlayouts spread COLUMNS [COLUMN] [\-\-rows ROWS] [\-\-position POSITION]
-[WINID]\fR: Place one target without resizing, using layout grid placement
-order with the current bias. Rows and position default to 1; COLUMN overrides
-the column derived from POSITION\.
+[WINID]\fR: Place one target without resizing, using the established layout
+assignment order. Numeric COLUMN is relative to current bias and overrides the
+column derived from POSITION. Rows and position default to 1.
+The alternative \fBlayouts spread left|center|right\fR uses the same automatic
+placement as window spread, including applicable \-\-rows and \-\-row
+qualifiers. Cardinal layout spread does not accept \-\-position\.
 .
 .IP "\(bu" 4
 \fBlayouts tile COLUMNS [COLUMN] [\-\-rows ROWS] [\-\-position POSITION]
@@ -363,8 +377,10 @@ tile operation captures the authoritative bias once. Resident policy reads
 Aetherd state directly; remote commands query Aetherd. Later preference changes
 affect subsequent operations. Low-level physical grid placement receives
 resolved physical columns and performs no bias lookup or transformation.
-Explicit cardinal left and right operations remain physical. CENTER_BIAS is
-an independent centering preference\.
+Tile cardinal edges remain physical. Automatic spread left/right and odd
+center need no bias lookup; only even automatic center reads authoritative bias.
+CENTER_BIAS no longer controls spread. Rules select actions without redefining
+their placement semantics\.
 .
 .P
 \fBunexplode\fR ignores disappeared saved XIDs and preserves the current
@@ -376,9 +392,10 @@ Print an adjusted grid as COLUMNS \-\-rows ROWS for the selected mapped
 windows.
 Fail if there are no matches. Does not arrange windows.
 .P
-For layouts tile and layouts spread, no more than six arguments may follow
+For layouts tile and numeric layouts spread, no more than six arguments may follow
 the action name (each option name and value counts separately).
 Thus COLUMN, rows, position and WINID cannot all be supplied together.
+Cardinal layouts spread uses the seven-argument window-spread bound.
 .SS "RULE"
 .
 .IP "\(bu" 4
@@ -458,8 +475,8 @@ Session settings tree. Screen metrics are read from $WMSE/ui and
 $WMSE/panel directory names and their numeric child directories.
 .TP 7
 .B CENTER_BIAS
-For spread placement with an even column count, choose left or right
-(default right) as the center column.
+Historical spread setting, superseded by authoritative layout bias.
+It is ignored by corrected automatic spread.
 .SH "EXIT STATUS"
 Successful commands normally return 0. Invalid commands, invalid arguments,
 daemon errors and failed predicates return nonzero (normally 1).

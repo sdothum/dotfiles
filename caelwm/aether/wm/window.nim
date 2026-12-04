@@ -1438,23 +1438,50 @@ proc size*(size: string) =
   size(@[size])
 
 
+# Calculates a physical target area using the established tile arithmetic.
+# Callers validate cells and resolve bias before entering this pure boundary.
+
+func gridTargetArea(columns, rows, column, row: int,
+    s: ScreenGeometry): Geometry {.inline.} =
+  let tileWidth = (s.width - (columns - 1) * s.gap) div columns
+  let tileHeight = (s.height - (rows - 1) * s.gap) div rows
+  Geometry(
+    x: tileWidth * (column - 1) + s.margin + (column - 1) * s.gap,
+    y: tileHeight * (row - 1) + s.top + (row - 1) * s.gap,
+    width: tileWidth,
+    height: tileHeight
+  )
+
+
+# Calculates the established full-height physical edge area from source client geometry.
+
+func cardinalTargetArea(left: bool, g: Geometry, s: ScreenGeometry): Geometry =
+  if left:
+    Geometry(x: s.margin, y: s.top,
+      width: g.x + g.width - s.margin, height: s.height)
+  else:
+    Geometry(x: g.x, y: s.top,
+      width: s.width - g.x + s.margin, height: s.height)
+
+
 # Centers unchanged window dimensions within a logical grid cell and saves original geometry.
 
 proc applySpreadGridGeometry(columns, column, rows, row: int,
     g: Geometry, s: ScreenGeometry, winid: string,
-    token: Option[query.ClientToken]) =
-  let spreadWidth =
-    (s.width - (columns - 1) * s.gap) div columns
-  let spreadHeight =
-    (s.height - (rows - 1) * s.gap) div rows
+    token: Option[query.ClientToken], checkRequest = false) =
+  let area = gridTargetArea(columns, rows, column, row, s)
   let destination = Geometry(
-    x: spreadWidth * (column - 1) + s.margin +
-      (column - 1) * s.gap + (spreadWidth - g.width) div 2,
-    y: spreadHeight * (row - 1) + s.top +
-      (row - 1) * s.gap + (spreadHeight - g.height) div 2,
+    x: area.x + (area.width - g.width) div 2,
+    y: area.y + (area.height - g.height) div 2,
     width: g.width,
     height: g.height
   )
+  # Automatic selectors validate the complete request before move can precede resize.
+  if checkRequest and (destination.x < int(low(int32)) or
+      destination.x > int(high(int32)) or destination.y < int(low(int32)) or
+      destination.y > int(high(int32)) or destination.width > int(high(int32)) or
+      destination.height > int(high(int32))):
+    raiseZephyrError("window spread: geometry outside int32 range")
   wtpTarget(destination, winid, token)
   if token.isSome:
     saveOriginalForTarget(g, destination, winid, token.get)
@@ -1462,7 +1489,7 @@ proc applySpreadGridGeometry(columns, column, rows, row: int,
     saveOriginalIfChanged(g, destination, winid)
 
 
-# Parses spread selectors and places a size-preserving target within usable grid space.
+# Resolves automatic physical selectors or bias-relative numeric cells before centring.
 # Optional captured identity protects target selection, history and prior-focus restoration.
 
 proc spreadTarget(args: seq[string],
@@ -1480,7 +1507,7 @@ proc spreadTarget(args: seq[string],
       ArgColumnName,
       ArgRows,
       ArgRow,
-      ArgRowName,
+      (if Top in args or Bottom in args: ArgRowName else: ArgRow),
       ArgWinid
     ]
   )
@@ -1492,6 +1519,7 @@ proc spreadTarget(args: seq[string],
     WindowChain(id: winid, token: token.get).checkedChainTarget()
 
   let rows = a.rows.get(1)
+  let row = a.row.get(if a.rowName == Bottom: rows else: 1)
 
   let g =
     if providedGeometry.width == 0:
@@ -1504,97 +1532,45 @@ proc spreadTarget(args: seq[string],
     else:
       providedScreen
 
-  # proc fail(error: string) =
-  #   raiseZephyrError("window spread: " & error)
-
+  # Preserve spread's post-query range diagnostics before acquiring authoritative bias.
+  # Width/height fit rejection is intentionally removed; target overhang is permitted.
   if a.columns.isNone and a.column.isNone and a.columnName == "":
     raiseZephyrError("no column position specified")
 
-  proc calculateColumns(): int =
-      (s.width + s.gap) div (g.width + s.gap)
-
-  proc centerColumn(columns: int): int =
-    case getEnv("CENTER_BIAS", "right")
-    of Left:
-      result = (columns + 1) div 2
-    of Right:
-      result = (columns + 2) div 2
-    else:
-      raiseZephyrError("CENTER_BIAS expects left or right")
-
-  proc resolveColumn(columns: int): int =
-    if a.column.isSome:
-      result = a.column.get
-      if result > columns:
-        raiseZephyrError("column must be <= " & $columns)
-      return
-
-    case a.columnName:
-    of Left:
-      result = 1
-    of Right:
-      result = columns
-    of Center:
-      result = centerColumn(columns)
-    else:
-      raiseZephyrError("column out of range")
-
-    if result < 1 or result > columns:
-      raiseZephyrError("column out of range")
-
-  proc resolveRow(): int =
-    if a.row.isSome:
-      result = a.row.get
-    else:
-      case a.rowName:
-      of "", Top:
-        result = 1
-      else:  # Bottom
-        result = rows
-
-    if result < 1 or result > rows:
+  if a.columnName != "" and a.column.isSome:
+    raiseZephyrError("window spread: ambiguous column selectors")
+  if a.columns.isSome:
+    let columns = a.columns.get
+    if a.column.isSome and a.column.get > columns:
+      raiseZephyrError("column must be <= " & $columns)
+    if row < 1 or row > rows:
       raiseZephyrError("row out of range")
 
-    if s.height < rows * g.height + (rows - 1) * s.gap:
-      raiseZephyrError("window exceeds row height")
+  if a.columnName != "":
+    if row < 1 or row > rows:
+      raiseZephyrError("row out of range")
+    if g.width <= 0 or g.height <= 0 or s.width <= 0 or s.height <= 0 or s.gap < 0:
+      raiseZephyrError("window spread: invalid automatic dimensions")
 
-  proc spreadGeometry(columns, column, row: int) =
-    applySpreadGridGeometry(columns, column, rows, row, g, s, winid, token)
-
-  case args[0]
-  # spread left/right/center ...
-  of Left, Right, Center:
-    let columns = calculateColumns()
-    let row = resolveRow()
-    let column = resolveColumn(columns)
-    spreadGeometry(columns, column, row)
-
+    # Positive signed operands fit their sum in uint, including high(int) inputs.
+    let columns = max(1, int((uint(s.width) + uint(s.gap)) div
+      (uint(g.width) + uint(s.gap))))
+    let column =
+      case a.columnName
+      of Left: 1
+      of Right: columns
+      else:
+        if columns mod 2 == 1: columns div 2 + 1
+        elif bias() == LayoutBias.Left: columns div 2
+        else: columns div 2 + 1
+    applySpreadGridGeometry(columns, column, rows, row, g, s, winid, token,
+      checkRequest = true)
   else:
-    # spread column ... NOTE: one numeric operand means column of auto-sized grid
-    if a.column.isNone and a.columnName == "":
-      let column = a.columns.get
-      if column < 1:
-        raiseZephyrError("column must be >= 1")
-
-      let columns = calculateColumns()
-      let row = resolveRow()
-      spreadGeometry(columns, column, row)
-
-    # spread columns column/left/right/center ...
-    else:
-      if a.columns.isNone:
-        raiseZephyrError("columns must be >= 1")
-      let columns = a.columns.get
-
-      if a.column.isSome and a.column.get > columns:
-        raiseZephyrError("column must be <= " & $columns)
-
-      if columns > calculateColumns():
-        raiseZephyrError("window exceeds column width")
-
-      let row = resolveRow()
-      let column = resolveColumn(columns)
-      spreadGeometry(columns, column, row)
+    if a.columns.isNone:
+      raiseZephyrError("columns must be >= 1")
+    let columns = a.columns.get
+    let column = physicalColumn(columns, a.column.get(columns), bias())
+    applySpreadGridGeometry(columns, column, rows, row, g, s, winid, token)
 
   if token.isSome:
     WindowChain(id: winid, token: token.get).restoreChainFocus(focusedBefore)
@@ -1623,7 +1599,7 @@ proc spread*(chain: WindowChain, args: varargs[string]): WindowChain =
   chain
 
 
-# Validates grid capacity and cell coordinates before size-preserving target placement.
+# Validates physical cell coordinates before size-preserving placement with allowed overhang.
 
 proc spreadGridTarget(columns, column, rows, row: int, targetOverride: string,
     providedScreen: ScreenGeometry, providedGeometry: Geometry,
@@ -1638,19 +1614,14 @@ proc spreadGridTarget(columns, column, rows, row: int, targetOverride: string,
   let s =
     if providedScreen.width == 0: screenGeometry()
     else: providedScreen
-  let availableColumns = (s.width + s.gap) div (g.width + s.gap)
   if columns < 1:
     raiseZephyrError("window spread: columns must be >= 1")
   if column < 1 or column > columns:
     raiseZephyrError("window spread: column out of range")
-  if columns > availableColumns:
-    raiseZephyrError("window spread: window exceeds column width")
   if rows < 1:
     raiseZephyrError("window spread: rows must be >= 1")
   if row < 1 or row > rows:
     raiseZephyrError("window spread: row out of range")
-  if s.height < rows * g.height + (rows - 1) * s.gap:
-    raiseZephyrError("window spread: window exceeds row height")
   applySpreadGridGeometry(columns, column, rows, row, g, s, winid, token)
   if token.isSome:
     WindowChain(id: winid, token: token.get).restoreChainFocus(focusedBefore)
@@ -1853,20 +1824,10 @@ proc tileTarget(args: seq[string],
 
   case args[0]
   of Left:
-    applyGeometry(Geometry(
-      x: s.margin,
-      y: s.top,
-      width: g.x + g.width - s.margin,
-      height: s.height
-    ))
+    applyGeometry(cardinalTargetArea(true, g, s))
 
   of Right:
-    applyGeometry(Geometry(
-    x: g.x,
-    y: s.top,
-    width: s.width - g.x + s.margin,
-    height: s.height
-    ))
+    applyGeometry(cardinalTargetArea(false, g, s))
 
   else:
     # unused columnName check
@@ -1907,14 +1868,7 @@ proc applyTileGridGeometry(columns, rows, column, row: int,
     g: Geometry, s: ScreenGeometry, winid: string,
     token: Option[query.ClientToken]) =
   validateTileGridCell(columns, rows, column, row)
-  let tileWidth = (s.width - (columns - 1) * s.gap) div columns
-  let tileHeight = (s.height - (rows - 1) * s.gap) div rows
-  let destination = Geometry(
-    x: tileWidth * (column - 1) + s.margin + (column - 1) * s.gap,
-    y: tileHeight * (row - 1) + s.top + (row - 1) * s.gap,
-    width: tileWidth,
-    height: tileHeight
-  )
+  let destination = gridTargetArea(columns, rows, column, row, s)
   wtpTarget(destination, winid, token)
   if token.isSome:
     saveOriginalForTarget(g, destination, winid, token.get)

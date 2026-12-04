@@ -187,3 +187,13 @@ privileged operation, commit or push occurred. Existing unrelated working-tree c
 were preserved. The complete assignment diff is ready for independent review.
 
 **TILE_BIAS_CORRECTION_COMPLETE**
+
+
+## SP01F amendment — adopted by SP01I
+
+The historical CENTER_BIAS independence statement above is superseded for spread.
+Automatic spread resolves a gap-aware capacity and physical cell; only even center
+reads authoritative layout bias. Numeric spread keeps bias-relative columns and
+unchanged-size centring with overhang. Tile remains unchanged. See
+SP01_LAYOUT_CONTRACT.md and the SP01F evidence package. This is a functional
+correction, with no whole-window-manager performance claim or activation.

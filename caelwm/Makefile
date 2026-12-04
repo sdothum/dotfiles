@@ -27,7 +27,7 @@ aetherd: $(BUILD_DIR)/aetherd
 
 $(BUILD_DIR)/aureole: $(AUREOLE_SOURCES) Makefile
 	mkdir -p "$(BUILD_DIR)" "$(CACHE_DIR)/aureole"
-	$(NIM) c --hints:off --warnings:on --path:aureole --nimcache:"$(CACHE_DIR)/aureole" --out:"$@" -d:LegacyVersion=$(VERSION) aureole/aureole.nim
+	$(NIM) c --passC:-O2 --hints:off --warnings:on --path:aureole --nimcache:"$(CACHE_DIR)/aureole" --out:"$@" -d:LegacyVersion=$(VERSION) aureole/aureole.nim
 
 $(BUILD_DIR)/borealis: $(BOREALIS_SOURCES) Makefile
 	mkdir -p "$(BUILD_DIR)" "$(CACHE_DIR)/borealis"

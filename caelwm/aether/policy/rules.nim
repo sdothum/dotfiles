@@ -163,6 +163,14 @@ proc compose(winid: string) =
     .group(GroupComm)
 
 
+# Tiles the cpu_watch  window in the second of three columns and assigns the communication group.
+
+proc cpu_watch (winid: string) =
+  discard window.target(winid)
+    .spread("3", "3")
+    .group(GroupDesk)
+
+
 # Tiles the mail window in the communication group and cycles its overlapping stack.
 
 proc email(winid: string) =
@@ -258,6 +266,7 @@ proc matchCreated*(client: policyTypes.RuleClient): Option[string] =
   of "chromium": some("chromium")
   of "Chromium": some("Chromium")
   of "compose": some("compose")
+  of "cpu_watch": some("cpu_watch")
   of "darktable": some("darktable")
   of "email": some("email")
   of "feh": some("feh")
@@ -327,6 +336,8 @@ proc applyRule*(verb, winid: string) =
     audacious(winid)
   of "compose":
     compose(winid)
+  of "cpu_watch":
+    cpu_watch(winid)
   of "email":
     email(winid)
   of "feh":

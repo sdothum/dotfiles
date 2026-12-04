@@ -300,7 +300,7 @@ type GridAction = proc(columns, rows, column, row: int, winid: string,
 
 
 # Resolves grid arguments into physical cells using the captured operation bias.
-# Implicit assignments are already oriented; only tile explicit columns are bias-relative.
+# Implicit assignments are already oriented; explicit numeric columns are bias-relative.
 # Queries the screen when its supplied width is zero and delegates geometry to the action.
 
 proc gridOperation(command: string, args: seq[string], layoutBias: LayoutBias,
@@ -339,14 +339,18 @@ proc tile*(args: seq[string]) =
 
 
 # Positions the target window within a grid while preserving its size.
-# Uses one bias snapshot for implicit assignment; explicit spread columns stay physical.
+# Uses one bias snapshot and resolves explicit or implicit columns exactly once.
 
 proc spread*(args: seq[string]) =
+  if args.len > 0 and args[0] in ["left", "center", "right"]:
+    window.spread(args)
+    return
   let operationBias = bias()
   gridOperation("spread", args, operationBias,
     proc(columns, rows, column, row: int, winid: string,
         screen: ScreenGeometry, geometry: Geometry) =
-      window.spreadGrid(columns, column, rows, row, winid, screen, geometry))
+      window.spreadGrid(columns, column, rows, row, winid, screen, geometry),
+    biasRelativeColumn = true)
 
 
 # Vertically centers mapped snapshot windows through placement and records restore geometry.
