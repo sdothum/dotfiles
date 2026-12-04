@@ -1,0 +1,5 @@
+type      = scripted
+command   = /usr/bin/cpupower frequency-set -g performance
+restart   = false
+logfile   = /var/log/dinit.d/cpupower.log
+waits-for = login.target
