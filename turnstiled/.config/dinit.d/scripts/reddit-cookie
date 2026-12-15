@@ -1,0 +1,43 @@
+#!/usr/bin/env /home/shum/venv-reddit-miniflux/bin/python3
+# sdothum - 2016 (c) wtfpl
+#
+# Installation:
+# python3 -m venv --system-site-packages venv-reddit-miniflux
+# . venv-reddit-miniflux/bin/activate
+# pip install browser-cookie3
+
+import browser_cookie3
+import requests
+import os
+from pathlib import Path
+
+os.umask(0o077)
+
+raw_path = os.getenv("WMSE") + "/reddit/cookie.txt"
+file_path = Path(os.path.expandvars(raw_path))
+file_path.parent.mkdir(parents=True, exist_ok=True)
+
+print("Reading live cookie data from local Firefox profile...")
+try:
+	# Extract only the cookies matching the reddit domain context
+	cj = browser_cookie3.firefox(domain_name=".reddit.com")
+
+	# Format the cookie object into a flat, semicolon-delimited cookie string
+	cookie_elements = [f"{c.name}={c.value}" for c in cj]
+	full_cookie_string = "; ".join(cookie_elements)
+
+	if "reddit_session=" not in full_cookie_string:
+		print("Warning: 'reddit_session' not detected in Firefox data. Make sure you are logged into Reddit in Firefox!")
+		exit(1)
+
+	file_path.write_text(full_cookie_string, encoding="utf-8")
+	file_path.chmod(0o600)
+
+	print("Success: reddit certificate pulled from Firefox.")
+
+except PermissionError:
+	print("Error: Firefox database is currently locked. Close your Firefox browser and try again.")
+except Exception as e:
+	print(f"Script runtime exception: {e}")
+
+# kak: filetype=python
