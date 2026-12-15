@@ -36,7 +36,7 @@ class HandRenderer {
 	// private var _tertiaryLagMinutes = 0;
 
 	private var _minuteSecondaryRadius = 3;
-	private var _minuteSecondaryGap = -36;
+	private var _minuteSecondaryGap = -34;
 	private var _minuteSecondaryLeadMinutes = 0;
 
 	function proximityValue(minuteAngle, hourAngle, maxValue, rangeDegrees) {

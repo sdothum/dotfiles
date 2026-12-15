@@ -67,7 +67,7 @@ class HandRenderer {
     var _minuteSecondaryRadius = 3;
     [ @file = "/home/shum/stow/garmin/interstellar/source/HandRenderer.mc"; @line = 39; @position = 13; @symbol_vardef = [_minuteSecondaryGap,39,13,32]; ]
     private
-    var _minuteSecondaryGap = -36;
+    var _minuteSecondaryGap = -34;
     [ @file = "/home/shum/stow/garmin/interstellar/source/HandRenderer.mc"; @line = 40; @position = 13; @symbol_vardef = [_minuteSecondaryLeadMinutes,40,13,40]; ]
     private
     var _minuteSecondaryLeadMinutes = 0;
