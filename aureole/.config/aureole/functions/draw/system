@@ -25,10 +25,10 @@ else
 	CURRENT='◯'     # active and FREE
 fi
 
-cpu_usage=' .00ᵁ'  # avoid line centering jitter on launch
-cpu_temp='__._°'
-cpu_speed='.__ᴳ'
-mem_usage='_._ᴹ'
+cpu_usage='__.__ usᴀɢᴇ'  # avoid line centering jitter on launch
+cpu_temp='__._°c'
+cpu_speed='_.__ ɢʜz'
+mem_usage='__.__ ɢʙ'
 
 selected_group=''
 
@@ -88,9 +88,9 @@ currently() {
 # ............................................................... FIFO read loop
 
 SPC=" "  # U+00a0 monospace cell width
-
+notify system "$AT"
 # cpu_stat() { stat="$cpu_usage ${STATPAD}$cpu_speed ${STATPAD}$cpu_temp ${STATPAD}$mem_usage${TAG_PAD}"; }
-cpu_stat() { stat="%{F$ACTIVE_FG}$cpu_usage${SEP}$cpu_speed${SEP}$cpu_temp${SEP}$mem_usage%{F-}"; }
+cpu_stat() { stat="%{F$ACTIVE_FG}$cpu_usage${SEP}$cpu_speed${AT}$cpu_temp${SEP}$mem_usage%{F-}"; }
 
 caps() {
 	if capslock ;then
@@ -120,45 +120,77 @@ panel() {
 
 # ......................................................................... FIFO
 
-STREAM=$(mkfifo $FIFO/$msg)  # SEE: panel wrapper
+STREAM=$(mkfifo "$FIFO/$msg")  # SEE: panel wrapper
 
-# desktop panel update
-clock -i 1 -sf "S%s" >$STREAM &
-
-prev_busy=0
-prev_total=0
-cpu_usage() {
-	read -r _ u n s i w q sq _ < /proc/stat
-	busy=$(( u + n + s ))
-	total=$(( busy + i + w + q + sq ))
-	if [ -n "$prev_total" ]; then
-		awk -v u="$(( busy - prev_busy ))"  \
-			-v t="$(( total - prev_total ))" \
-			'BEGIN { if (t>0) printf "U%5.2f° usᴀɢᴇ\n", 100*u/t }'
-	fi
-	prev_busy=$busy
-	prev_total=$total
-}
-
-if [ "$(recipe statusbar)" = 'average' ] ;then
-	cpu_freq() { awk '{sum+=$1; count++} END {if (count > 0) printf "C%4.2f ɢʜz\n", sum/count/1000000}' /sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq; }
-else
-	cpu_freq() { awk '$1>max {max=$1} END {printf "C%4.2f ɢʜz\n", max/1000000}' /sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq; }
-fi
-
+# Find k10temp sensor path safely
+SENSOR=""
 for h in /sys/class/hwmon/hwmon*; do
+	[ -r "$h/name" ] || continue
 	read -r name < "$h/name"
-	[ "$name" = k10temp ] && SENSOR=$(printf '%s\n' "$h")
+	if [ "$name" = "k10temp" ]; then
+		SENSOR="$h/temp1_input"
+		break
+	fi
 done
-cpu_temp()  { awk '{printf "T%4.1f°c\n", $1/1000}' $SENSOR/temp1_input; }
 
-mem_usage() { awk '/MemTotal/{t=$2} /MemAvailable/{a=$2; printf "M%4.2f ɢʙ\n", (t-a)/1024/1024}' /proc/meminfo; }
+# Single persistent worker for clock + CPU usage, freq, temp, and memory
+awk -v mode="$(recipe statusbar)" -v sensor="$SENSOR" '
+BEGIN {
+	for (i = 1; i < ARGC; i++) files[i] = ARGV[i]
+	n = ARGC - 1
 
-# cpu usage, cpu frequency/temperature, memory usage stats
-while : ;do cpu_usage >$STREAM; sleep 1 ;done &
-while : ;do cpu_freq  >$STREAM; sleep 1 ;done &
-while : ;do cpu_temp  >$STREAM; sleep 1 ;done &
-while : ;do mem_usage >$STREAM; sleep 1 ;done &
+	while (1) {
+		# 1. Clock (replaces: clock -i 1 -sf "S%s")
+		printf "S%s\n", strftime("%s")
+
+		# 2. CPU Usage (/proc/stat)
+		getline line < "/proc/stat"
+		close("/proc/stat")
+		split(line, s)
+		busy  = s[2] + s[3] + s[4]
+		total = busy + s[5] + s[6] + s[7] + s[8]
+		if (prev_total > 0 && total > prev_total)
+			printf "U%5.2f° usᴀɢᴇ\n", 100 * (busy - prev_busy) / (total - prev_total)
+		prev_busy  = busy
+		prev_total = total
+
+		# 3. CPU Temperature (k10temp)
+		if (sensor != "" && (getline temp < sensor) > 0) {
+			close(sensor)
+			printf "T%4.1f°c\n", temp / 1000
+		}
+
+		# 4. Memory Usage (/proc/meminfo)
+		while ((getline line < "/proc/meminfo") > 0) {
+			if (line ~ /^MemTotal:/)     { split(line, m); mem_t = m[2] }
+			if (line ~ /^MemAvailable:/) { split(line, m); mem_a = m[2]; break }
+		}
+		close("/proc/meminfo")
+		if (mem_t > 0)
+			printf "M%4.2f ɢʙ\n", (mem_t - mem_a) / 1048576
+
+		# 5. CPU Frequency (average or peak)
+		sum = 0; count = 0; max = 0
+		for (i = 1; i <= n; i++) {
+			if ((getline freq < files[i]) > 0) {
+				close(files[i])
+				sum += freq
+				count++
+				if (freq > max) max = freq
+			}
+		}
+		if (count > 0) {
+			val = (mode == "average") ? (sum / count) : max
+			printf "C%4.2f ɢʜz\n", val / 1000000
+		}
+
+		fflush()
+		system("sleep 1")
+	}
+}' /sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_cur_freq > "$STREAM" &
+
+# FEED_PID=$!
+# trap 'kill "$FEED_PID" 2>/dev/null' EXIT HUP INT TERM
 
 cat $STREAM | panel | handlebar &
 
