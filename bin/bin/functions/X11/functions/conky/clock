@@ -12,6 +12,7 @@ usage() { usage: "$(basename $0) clock [auto | stop | toggle | on | off]"; exit 
 CONKYRC=$HOME/.conkyrc.qclocktwo
 [ -e $CONKYRC ] || exit
 
+timeout=10  # minutes
 panels="$(pgrep -f lemonbar: -a | cut -d' ' -f5)"
 
 clock() { pstat "conky -c $CONKYRC"; }
@@ -19,8 +20,9 @@ clock() { pstat "conky -c $CONKYRC"; }
 case $1 in
 	auto   )
 		xset s off -dpms
-		pstat xautolock && exit
-		xautolock -time 10 -locker 'conky clock on' &
+		# pstat xautolock && exit
+		pkill xautolock
+		xautolock -time $timeout -locker "conky clock on" &
 		notify low 'Que Clock Two' 'Auto'
 		;;
 
@@ -54,7 +56,7 @@ case $1 in
 
 	off    )
 		clock || exit
-		recipe -t unclutter && silent=true toggle unclutter on || toggle unclutter off
+		recipe -t unclutter && silent=true timeout=0 toggle unclutter on || toggle unclutter off
 		for i in $panels; do
 			xdotool search --name "$i" windowmap >/dev/null  # unhide panel
 		done

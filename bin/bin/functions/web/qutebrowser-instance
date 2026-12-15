@@ -53,10 +53,13 @@ settings="
 eval $QUTEBROWSER $RUNOPT $settings $startpage 2>/dev/null &
 [ "$NAME" != 'thelounge' ] && xdotool search -sync -onlyvisible -classname "$NAME" set_window -class "$NAME"
 
+# NOTE: nicotine is the browser/docker interface (vs the nicotine+ client application)
+
 case "$NAME" in
-	livedown  ) $AETHER window await --name 'livedown'  URL tile 3 && sirocco window cycle --group             ;;  # focus editor
-	sonarr    ) $AETHER window await --name 'sonarr'    URL size monocle . window group focus $($AETHER group id "PEER") ;;
-	nicotine  ) $AETHER window await --name 'nicotine'  URL size monocle . window group focus $($AETHER group id "PEER") ;;
+	livedown  ) $AETHER window await --name 'livedown' . window tile 3 && borealis window cycle --group                 ;;  # focus editor
+	sonarr    ) $AETHER window await --name 'sonarr'   . window size viewport . window group $($AETHER group id "PEER") ;;
+	nicotine  ) $AETHER window await --name 'nicotine' . window size viewport . window group $($AETHER group id "PEER") ;;
+
 	thelounge )  # NOTE: docker connection eludes rulerrc timing
 		xdotool search -sync -onlyvisible -name "The Lounge - qutebrowser" set_window -classname 'thelounge' -class 'thelounge'
 		$AETHER window await --name 'thelounge' . window size B5 . window spread right . window group focus $($AETHER group id "COMM")

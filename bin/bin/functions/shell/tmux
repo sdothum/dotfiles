@@ -6,12 +6,18 @@
 
 # ................................................................. tmux session
 
-usage() { usage: "$(basename $0) [session [class=<class>] [name [command]]* | c'apture (tmux:report) | selec't (clipboard) | e'dit]"; exit 1; }
+usage() { usage: "$(basename $0) [session [class=<class>] [name [command]]* | [cC]'apture (tmux:capture[-$(sequence)]) | selec't (clipboard) | e'dit]"; exit 1; }
 
 CMD=/usr/bin/tmux
-CAPTURE=/tmp/tmux:capture-$(rand 4).txt
-REPORT=/tmp/tmux:report
+EDIT=/tmp/tmux:edit
+CAPTURE=/tmp/tmux:capture
 TMUXCONF=${TMUXCONF:-$HOME/.tmux.conf}
+
+# simple suffix counter resets at reboot of /tmp
+sequence() { ls -1 $1* 2>/dev/null | wc -l; }
+
+EDIT=${EDIT}-$(sequence $EDIT).txt
+CAPTURED=${CAPTURE}-$(sequence $CAPTURE)
 
 # NOTE: command keys optimized for chatgpt codex iterations SEE: tmux.conf for C-k/C-t keybyinds
 
@@ -28,9 +34,10 @@ case $1 in
 			term ${TMUX} class=${class:-tmux} "FORTUNE=$TMUX" $CMD -f $TMUXCONF -S /tmp/tmux:$TMUX "new-session -n ° $@"
 		fi
 		;;
-	c       ) $CMD capture-pane -p -S - >$REPORT; notify tmux "$(wc -l $REPORT)" ;;
+	c       ) $CMD capture-pane -p -S - >$CAPTURE; notify tmux "$(wc -l $CAPTURE)" ;;
+	C       ) $CMD capture-pane -p -S - >$CAPTURED; notify tmux "$(wc -l $CAPTURED)" ;;
 	t       ) $CMD capture-pane -p -S - | xclip -selection clipboard  ;;
-	e       ) $CMD capture-pane -p -S - >$CAPTURE; kak $CAPTURE ;;
+	e       ) $CMD capture-pane -p -S - >$EDIT; kak $EDIT ;;
 	-h      ) usage ;;
 	*       ) $CMD $@ ;;
 esac

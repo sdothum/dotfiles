@@ -6,12 +6,13 @@
 
 # .......................................................................... CPU
 
-# Usage: cpu_watch [<5GHz range>], default 5.5GHz and above
+# Usage: cpu_watch [<5GHz range>], default 5.6GHz and above
 
-decimal=6  # lower 5.$decimal limit
-
+interval=0.1                     # watch cycle
+ignore="[0-$(( ${1:-6} - 1 ))]"  # ignore 5.[$ignore] ghz
 clear
-# watch -fn 0.1 "grep MHz /proc/cpuinfo | sort -nr | grep ' 5[${1:-5}-9]'"
-term cpu_watch class=cpu_watch 55x33 env TERM=xterm-256color watch -c -fn 0.1 "grep MHz /proc/cpuinfo | sort -nr | grep ' 5[${1:-$decimal}-9]' | sed 's/[^0-9]*\(.\)\([^.]*\).*/\tcpu\ \ \ \1.\2 ɢʜz/; /5\.6/s/5.*/${grey}&${NOCOLOR}/; /5\.7/s/5.*/${yellow}&${NOCOLOR}/; /5\.8/s/5.*/${YELLOW}&${NOCOLOR}/; /5\.9/s/5.*/${GREEN}&${NOCOLOR}/'"
+
+# watch -fn $interval "grep MHz /proc/cpuinfo | sort -nr | grep ' 5[${1:-5}-9]'"
+term cpu_watch class=cpu_watch 55x33 env TERM=xterm-256color watch -c -fn $interval "grep MHz /proc/cpuinfo | sort -nr | sed -r '/ ([0-4]|5${ignore})/d; s/[^0-9]*(.)([^.]*).*/\tcpu\ \ \ \1.\2 ɢʜz/; /5\.6/s/5.*/${grey}&${NOCOLOR}/; /5\.7/s/5.*/${yellow}&${NOCOLOR}/; /5\.8/s/5.*/${YELLOW}&${NOCOLOR}/; /5\.9/s/5.*/${GREEN}&${NOCOLOR}/'"
 
 # kak: filetype=sh

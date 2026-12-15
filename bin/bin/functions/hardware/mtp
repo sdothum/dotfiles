@@ -12,7 +12,7 @@ MTP=$HOME/mtp                        # mount point
 
 name()    { ls -1 $MTP | tail -1; }  # device mount name
 device()  { jmtpfs -l | grep -q '^Device [0-9]'; }
-mounted() { mount | grep -q "^jmtpfs on $MTP "; }
+mounted() { findmnt -t fuse.jmtpfs | grep -q "^$MTP jmtpfs"; }
 recover() { sudo umount $MTP; [ -d $MTP ] || ditto mkdir "$(mkdir -v $MTP)"; }
 
 busy() { ditto ERROR mtp "cd ~ before any mtp actions"; exit 1; }
@@ -52,12 +52,11 @@ case $1 in
 		if mounted ;then
 			name=$(name)
 			echo ${PWD} | grep -q "$MTP/$name" && { notify critical "$name" "$MTP busy"; exit 1; }
-			# fusermount -u $MTP && notify critical "$name" "$MTP unmounted" || notify critical "$name" "$MTP umount failed"
-			sudo umount jmtpfs >/dev/null && notify critical "$name" "$MTP unmounted" || notify critical "$name" "$MTP umount failed"
+			sudo fusermount -u $MTP && notify critical "$name" "$MTP unmounted" || notify critical "$name" "$MTP umount failed"
 		fi
 		;;
 
-	mounted ) mounted; exit ;;
+	mounted ) mounted ;;
 	list    ) $(device) && jmtpfs -l  ;;
 	ls      ) [ -d $MTP ] && [ $(find $MTP -maxdepth 1 | wc -l) -gt 1 ] && { echo $MTP; exit; } ;;  # SEE: eeject
 	recover ) recover; exec mtp mount ;;

@@ -1,0 +1,96 @@
+	#!/usr/bin/dash
+# sdothum - 2016 (c) wtfpl
+
+# Hardware
+# ══════════════════════════════════════════════════════════════════════════════
+
+# .......................................................................... CPU
+
+# Usage: cpu_watch [<5GHz range>], default 5.5GHz and above
+#
+# NOTE: set /sys/devices/system/cpu/*/cpufreq/scaling_governor to "performance"
+
+STREAM=$FIFO/cpu_profiler
+default=5           # profile ryzen 5.[${default}-9] GHz range
+interval=3          # cumulative polling interval
+subinterval=0.0333  # cpu polling slice
+
+mkfifo()  { [ -e $1 ] && rm -rf $1; mkdir -p ${1%/*}; /bin/mkfifo $1; }
+
+# find all PIDs excluding the current PID ($$) and parent PID ($PPID)
+cleanup() {
+	PIDS=$(pgrep -f "$(basename "$0")" | grep -v -E "^($$|$PPID)$")
+	[ -n "$PIDS" ] && kill -9 $PIDS
+}
+
+case $1 in
+	stream )
+		clear
+		threshold=${2%???}.${2#?}
+		echo "${white} CPU — Peak GHz/Threads ≥${threshold%?}"
+		printf "\033[2;r\033[2;1H"  # \033[2;r restrict scrolling to row 2 through bottom
+
+		trap 'printf "\033[r"' EXIT
+		trap 'rm -f $STREAM' EXIT HUP INT TERM
+		trap 'kill 0' EXIT HUP INT TERM
+
+		cat $STREAM | sed "/5\.[0-5]/s/5\./${white}&/; /5\.6/s/5.*/${GREY}&/; /5\.7/s/5.*/${grey}&/; /5\.8[0-4]/s/5.*/${yellow}&/; /5\.8[5-9]/s/5.*/${YELLOW}&/; /5\.9/s/5.*/${GREEN}&/"
+		;;
+	*      )
+		cleanup
+		mkfifo $FIFO/cpu_profiler
+		range=5${1:-$default}00
+		clear
+
+		# launch single-process 30 Hz poller (0 forks/sec)
+		perl -e '
+			use strict;
+			use Time::HiRes qw(time sleep);
+			$| = 1;
+
+			my ($interval, $sub, $range_mhz) = @ARGV;
+			my $range_khz = $range_mhz * 1000;
+			my @files = glob("/sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_cur_freq");
+			my ($prev, $khz, $max_active, $last_out) = (-1, 0, 0, "");
+
+			while (1) {
+				my $now = int(time() / $interval);
+				if ($now != $prev) {
+					if ($prev != -1 && $khz > 0) {
+						# my $out = sprintf("\t %.2f ɢʜz %2dᴛ", $khz / 1_000_000, $max_active);
+						my $out = sprintf("\t %.2f ɢʜz/ᴛ %2d", $khz / 1_000_000, $max_active);
+						# if ($out ne $last_out) {
+						# if ((($out =~ /(\S+)/)[0] // 0) ne (($last_out =~ /(\S+)/)[0] // 0)) {
+						if (substr($out, 2, 4) ne substr($last_out, 2, 4)) {  # NOTE: sprintf "\t " format above
+							print "$out\n";
+							$last_out = $out;
+						}
+					}
+					$khz = 0;
+					$max_active = 0;
+					$prev = $now;
+				}
+
+				my $active_now = 0;
+				for my $f (@files) {
+					open my $fh, "<", $f or next;
+					my $val = <$fh>;
+					close $fh;
+					next unless defined $val;
+					chomp $val;
+					if ($val >= $range_khz) {
+						$active_now++;
+						$khz = $val if $val > $khz;
+					}
+				}
+				$max_active = $active_now if $active_now > $max_active;
+
+				sleep($sub);
+			}
+		'  "$interval"  "$subinterval"  "$range" > "$STREAM" &
+		;;
+esac
+
+term cpu_profiler class=cpu_profiler 30x30 cpu_profiler stream $range
+
+# kak: filetype=sh

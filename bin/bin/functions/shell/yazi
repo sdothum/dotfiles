@@ -22,12 +22,12 @@ mtp mount && { [ "$1" ] || MTP=$HOME/mtp; }
 udev                                        # reload udev rules
 
 [ $YAZIBG ] || { [ -e $SESSION/yazi ] && YAZIBG=$(cat $SESSION/yazi); }  # SEE: abbreviations.fish
-case $YAZIBG in
-	''     ) cp $THEME:dark  $THEME ;;
-	dark   ) cp $THEME:dark  $THEME ;;
-	light  ) cp $THEME:light $THEME; export YAZIBG=PAPER ;;               # SEE: term
-	*      ) cp $THEME:dark  $THEME ;;
-esac
+# case $YAZIBG in
+# 	''     ) cp $THEME:dark  $THEME ;;
+# 	dark   ) cp $THEME:dark  $THEME ;;
+# 	light  ) cp $THEME:light $THEME; export YAZIBG=PAPER ;;               # SEE: term
+# 	*      ) cp $THEME:dark  $THEME ;;
+# esac
 
 trash() {
 	trash=$(du -h -d0 /net/.Trash-$(id -u)/ | sed 's/\s+/\t/')
