@@ -1,11 +1,9 @@
 import std/os
 
-import window_query
-
 
 # Writes a serialized snapshot via a temporary file beneath absolute WME, returning success.
 
-proc publishWmSnapshot*(snapshot: WmSnapshot): bool =
+proc publishWmSnapshot*(serialized: string): bool =
   let wme = getEnv("WME")
   if wme.len == 0 or wme[0] != '/':
     return false
@@ -15,7 +13,7 @@ proc publishWmSnapshot*(snapshot: WmSnapshot): bool =
   let temporaryPath = directory / (".snapshot." & $getCurrentProcessId())
   try:
     createDir(directory)
-    writeFile(temporaryPath, serializeWmSnapshot(snapshot))
+    writeFile(temporaryPath, serialized)
     moveFile(temporaryPath, finalPath)
     result = true
   except CatchableError:

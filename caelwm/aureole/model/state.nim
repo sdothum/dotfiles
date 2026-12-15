@@ -143,6 +143,14 @@ proc clientsInManagedOrder*(state: WmState): seq[ClientState] =
     result.add(state.identities[id])
 
 
+# Projects managed XIDs into an independent owner in authoritative identity order.
+
+proc managedWindowIds*(state: WmState): seq[uint32] =
+  result = newSeqOfCap[uint32](state.managedOrder.len)
+  for id in state.managedOrder:
+    result.add(state.identities[id].window.raw)
+
+
 # Allocates a generation-bound client identity and normalizes resize increments.
 # Generation exhaustion raises ValueError instead of reusing an identity.
 
@@ -440,3 +448,17 @@ proc confirmUnmap*(state: var WmState; window: WindowId):
   result.wasMapped = state.identities[id].mapped
   state.identities[id].mapped = false
   state.identities[id].groupUnmapPending = false
+
+
+# Reports group membership without constructing a client snapshot.
+
+proc hasGroupClients*(state: WmState; group: RawGroup): bool =
+  for id in state.managedOrder:
+    if state.identities[id].group == group: return true
+
+
+# Visits surviving focus-history records while the caller keeps model state unchanged.
+
+iterator focusOrderItems*(state: WmState): ClientState =
+  for id in state.focusOrder:
+    if state.identities.hasKey(id): yield state.identities[id]

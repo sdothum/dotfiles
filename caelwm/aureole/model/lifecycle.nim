@@ -868,7 +868,7 @@ proc transition*(state: var WmState; epoch: ProcessEpoch;
       if result.removed:
         if result.client.group != NullGroup and result.client.group.raw < state.groupCount:
           state.setGroupActive(result.client.group,
-              state.groupClients(result.client.group).len > 0)
+              state.hasGroupClients(result.client.group))
         if result.client.decoration.isSome:
           result.effects.add(effect(weDestroyDecoration, input.window, result.client.decoration.get))
         result.effects.add(WmEffect(kind: wePublishInvalidation))
@@ -1011,7 +1011,7 @@ proc transition*(state: var WmState; epoch: ProcessEpoch;
       let group = if input.kind == wiRemoveGroup: NullGroup else: input.group
       if state.setClientGroup(targetId, group):
         if oldGroup != NullGroup and oldGroup.raw < state.groupCount:
-          state.setGroupActive(oldGroup, state.groupClients(oldGroup).len > 0)
+          state.setGroupActive(oldGroup, state.hasGroupClients(oldGroup))
         result.client = state.lookup(targetId).get
         result.hasClient = true
         result.effects.add(effect(wePublishDesktop, result.client.window, group = group))
@@ -1566,7 +1566,7 @@ proc applyPrivateCommand*(state: var WmState; epoch: ProcessEpoch;
       # in-use bit whose group has become empty before publishing that list.
       for groupIndex in 0'u32 ..< state.groupCount:
         let candidate = RawGroup(groupIndex)
-        if state.groupClients(candidate).len == 0:
+        if not state.hasGroupClients(candidate):
           state.setGroupActive(candidate, false)
       # Frozen C publishes per member in this order:
       # desktop, active groups, focused desktop (if applicable), status,

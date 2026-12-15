@@ -15,7 +15,7 @@ type
 
 # Tests strict rectangle overlap, excluding zero-sized rectangles and touching edges.
 
-proc overlaps*(a, b: Geometry): bool =
+proc overlaps*(a, b: Geometry): bool {.inline.} =
   if a.width == 0 or a.height == 0 or b.width == 0 or b.height == 0:
     return false
   let ax2 = int64(a.x) + int64(a.width)
@@ -101,7 +101,7 @@ proc cycleTarget*(state: WmState; closure: openArray[ClientState];
     return some(reference)
   # focusOrderClients is newest-to-oldest. C overwrites the candidate as it
   # traverses, so the final eligible overlap member is the least recent one.
-  for client in state.focusOrderClients:
+  for client in state.focusOrderItems:
     if client.window == anchor: continue
     for member in closure:
       if client.id == member.id:

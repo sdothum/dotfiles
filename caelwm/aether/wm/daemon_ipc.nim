@@ -162,6 +162,8 @@ proc responseOk(kind: uint8): string =
 # Frames a versioned successful response with its kind and body.
 
 proc responseData(kind: uint8, body: string): string =
+  if body.len <= high(int) - 4:
+    result = newStringOfCap(4 + body.len)
   let version = be16(ProtocolVersion)
   result.add(version[0]); result.add(version[1])
   result.add(char(StatusOk)); result.add(char(kind))

@@ -58,7 +58,7 @@ type ClientToken* = object
 
 # Returns nonempty token text, rejecting uninitialized client tokens with ValueError.
 
-proc tokenValue(token: ClientToken): string =
+proc tokenValue(token: ClientToken): lent string =
   if token.value.len == 0:
     raise newException(ValueError, "empty client token")
   token.value
@@ -78,10 +78,15 @@ proc `$`*(token: ClientToken): string = token.tokenValue
 # Validates the lowercase epoch:generation grammar and rejects generation zero.
 
 proc parseClientToken*(value: string): ClientToken =
-  if value.len != 49 or value[32] != ':' or
-      value[0 .. 31].anyIt(it notin {'0'..'9', 'a'..'f'}) or
-      value[33 .. 48].anyIt(it notin {'0'..'9', 'a'..'f'}) or
-      value[33 .. 48] == "0000000000000000":
+  if value.len != 49 or value[32] != ':':
+    raise newException(ValueError, "invalid client token " & value)
+  var nonzeroGeneration = false
+  for index, digit in value:
+    if index == 32: continue
+    if digit notin {'0'..'9', 'a'..'f'}:
+      raise newException(ValueError, "invalid client token " & value)
+    if index > 32 and digit != '0': nonzeroGeneration = true
+  if not nonzeroGeneration:
     raise newException(ValueError, "invalid client token " & value)
   result.value = value
 
@@ -294,9 +299,16 @@ proc serializeWmSnapshot*(snapshot: WmSnapshot): string =
   result = (if version2: "SNAPSHOT 2\n" else: "SNAPSHOT 1\n") & "FOCUSED " & focused & "\nCURRENT " &
     $snapshot.currentGroup & "\n"
   for client in snapshot.clients:
-    result.add("CLIENT " & client.winid & " " & $client.group & " " &
-      (if client.mapped: "1" else: "0") &
-      (if version2: " " & $client.token.get else: "") & "\n")
+    result.add("CLIENT ")
+    result.add(client.winid)
+    result.add(' ')
+    result.addInt(int64(client.group))
+    result.add(' ')
+    result.add(if client.mapped: '1' else: '0')
+    if version2:
+      result.add(' ')
+      result.add(tokenValue(client.token.get))
+    result.add('\n')
 
 
 # Requires a nonempty class name from the daemon's client-class query.

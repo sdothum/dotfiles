@@ -16,27 +16,30 @@ activate a session. See [BUILDING.md](BUILDING.md) for dependencies, variable
 overrides, staged installation, cleanup and uninstall instructions. Preserve
 existing build evidence when changing toolchains; choose a fresh BUILD_DIR.
 
-The finalization build passed four entrypoint static checks and compiled all
-four outputs with installed Nim 2.4.2. Runtime behavior has not been smoke-tested
-in this assignment. Installed Cirrus remains untouched: the owner-supplied running
-hash matches the existing C artifact, rather than the inspected Nim WM artifacts.
-See [MIGRATION_FINALIZATION_REVIEW.md](MIGRATION_FINALIZATION_REVIEW.md) for results.
+Current production baseline (2026-12-13): all four commands resolve to
+`/usr/local/bin`, and their installed executable files match
+`build/{aureole,borealis,aether,aetherd}`. The owner confirms running Aureole
+and Aetherd match their installed executable hashes. Passive file identity is
+verified separately from that owner-confirmed process identity.
+
+SP01I tile/spread semantics and Q01 Aureole O2 are permanently adopted.
+Q02 LTO is not adopted. The owner's uncommitted `cpu_watch` `.layer(Above)`
+change remains preserved. See [the current baseline and margin design](RIGHT_MARGIN_DESIGN.md)
+for revision, exact hashes, geometry findings and proposed regression cases.
+This documentation review performs no builds, runtime tests or activation.
 
 The production build consumes only aureole/, borealis/ and aether/, including
 their local native bridges. shared/ is empty; no consolidation into it is needed.
 experiments/, kernel-transfer artifacts and Stage 22 reports are preserved
 historical material, outside the build.
 
-The inactive configuration is /home/shum/stow/aureole/.config/aureole.
-Its dependent panel helpers are reconciled with the current Cirrus configuration.
-The existing ~/.xinitrc now includes an au* branch sourcing
-config/aureole-session.sh; config/xinitrc.aureole is synchronized with it.
-The selector still chooses Cirrus, so Aureole has not been activated.
-Do not source ENV in the running session: it reinitializes
-the runtime state tree. The inactive compatibility links now target the installed
-Aether binaries, and ~/.session/aureole contains copied settings. The current
-selector still chooses Cirrus; see BUILDING.md for the remaining activation and
-rollback commands, including the inherited tvover availability check.
+The Aureole configuration resides at
+`/home/shum/stow/aureole/.config/aureole`; the prepared session integration is
+`config/aureole-session.sh`. Earlier statements that Aureole is inactive or
+awaiting first installation describe historical preparation, not the confirmed
+current deployment. Current selector contents and display-helper definitions
+were not re-probed. Do not source ENV in the running session: it reinitializes
+the runtime state tree. See [BUILDING.md](BUILDING.md) for build/install mechanics.
 
 Protocol atoms, schemas, opcodes, daemon endpoint names, trace keys, internal
 zephyr_errors and C bridge symbols remain compatible. The Aureole rc basename is

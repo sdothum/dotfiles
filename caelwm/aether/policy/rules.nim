@@ -141,7 +141,7 @@ proc manpage(winid: string) =
     .group(GroupCode)
     .size(A5)
 
-  layouts.spread(@["3", "1"])
+  layouts.fold(@["4", "--spread", ClassManpage])
 
 
 # Centers rotated B6 audio controls in the utility group, then focuses the desk.
@@ -163,11 +163,12 @@ proc compose(winid: string) =
     .group(GroupComm)
 
 
-# Tiles the cpu_watch  window in the second of three columns and assigns the communication group.
+# Tiles the cpu_monitor  window in the second of three columns and assigns the communication group.
 
-proc cpu_watch (winid: string) =
+proc cpu_monitor (winid: string) =
   discard window.target(winid)
-    .spread("3", "3")
+    .snap(Top, Right)
+    .layer(Above)
     .group(GroupDesk)
 
 
@@ -267,6 +268,7 @@ proc matchCreated*(client: policyTypes.RuleClient): Option[string] =
   of "Chromium": some("Chromium")
   of "compose": some("compose")
   of "cpu_watch": some("cpu_watch")
+  of "cpu_profiler": some("cpu_profiler")
   of "darktable": some("darktable")
   of "email": some("email")
   of "feh": some("feh")
@@ -332,12 +334,13 @@ proc applyRule*(verb, winid: string) =
   of "nicotine":
     viewport(winid, GroupPeer)
 
+  of "cpu_watch", "cpu_profiler":
+    cpu_monitor(winid)
+
   of "audacious":
     audacious(winid)
   of "compose":
     compose(winid)
-  of "cpu_watch":
-    cpu_watch(winid)
   of "email":
     email(winid)
   of "feh":

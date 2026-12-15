@@ -418,7 +418,7 @@ proc screenGeometry*(): ScreenGeometry =
   result.bottom = metrics.bottom
 
   result.width =
-    dimensions.width - result.margin * 2
+    dimensions.width - (result.margin + metrics.rightMargin)
 
   result.height =
     dimensions.height - (result.top + result.bottom)

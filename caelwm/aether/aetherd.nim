@@ -92,10 +92,11 @@ proc refresh(
       title: title,
       titleAvailable: titleAvailable
     ))
-  ipc.cacheSnapshot(serializeWmSnapshot(current), focused,
+  let serialized = serializeWmSnapshot(current)
+  ipc.cacheSnapshot(serialized, focused,
     current.currentGroup, cachedClients)
   event.watchClients(watched)
-  if not publishWmSnapshot(current):
+  if not publishWmSnapshot(serialized):
     stderr.writeLine("SNAPSHOT_PUBLISH_FAILED")
   if not reconcileSnapshot(current):
     stderr.writeLine("RECONCILE_FAILED")

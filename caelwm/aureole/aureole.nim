@@ -1,7 +1,7 @@
 ## Stage 3 production candidate: X runtime, authoritative startup identities
 ## and minimum runtime client lifecycle. Higher WM policy remains deferred.
 
-import std/[os, json, strformat, options, sequtils]
+import std/[os, json, strformat, options]
 import x11/abi
 import x11/connection
 import x11/pointer_modifiers
@@ -160,7 +160,7 @@ proc main(): int =
             WmInput(kind: wiInitializeEwmh))
         for effect in initialEwmh.effects:
           connection.realize(effect,
-              state.clientsInManagedOrder().mapIt(it.window.raw))
+              state.managedWindowIds())
         connection.publishEwmhStartup()
         connection.initializeRandr()
         try:
@@ -192,15 +192,15 @@ proc main(): int =
             x: client.x, y: client.y, width: client.width, height: client.height,
             setByUser: client.setByUser))
         for effect in setup.effects:
-          connection.realize(effect, state.clientsInManagedOrder().mapIt(it.window.raw))
+          connection.realize(effect, state.managedWindowIds())
       var groupsEffect = WmEffect(kind: wePublishActiveGroups)
       for index, active in state.activeGroups:
         if active: groupsEffect.groups.add(RawGroup(index))
-      connection.realize(groupsEffect, state.clientsInManagedOrder().mapIt(it.window.raw))
+      connection.realize(groupsEffect, state.managedWindowIds())
       let startupFocus = state.transition(epoch, WmInput(kind: wiStartupFocus,
           actualFocus: WindowId(connection.inputFocus())))
       for effect in startupFocus.effects:
-        connection.realize(effect, state.clientsInManagedOrder().mapIt(it.window.raw))
+        connection.realize(effect, state.managedWindowIds())
     var adoptedWindows: seq[uint32]
     for client in state.clientsInManagedOrder():
       adoptedWindows.add(client.window.raw)

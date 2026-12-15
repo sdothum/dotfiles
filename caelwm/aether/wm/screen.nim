@@ -6,13 +6,14 @@ import compat
 type ScreenMetrics* = object
   gap*: int
   margin*: int
+  rightMargin*: int
   top*: int
   bottom*: int
   panel*: int
   indent*: int
 
 
-# Reads configured UI directory values and derives usable screen spacing metrics.
+# Reads configured UI spacing, inheriting the left margin when the right key is absent.
 
 proc metrics*(): ScreenMetrics =
   proc value(path: string): int =
@@ -22,6 +23,7 @@ proc metrics*(): ScreenMetrics =
 
     return 0
 
+  var hasRightMargin = false
   for kind, entry in walkDir(getEnv("WMSE") / "ui"):
     if kind != pcDir:
       continue
@@ -33,10 +35,16 @@ proc metrics*(): ScreenMetrics =
       result.top = value(entry)
     of "gap_width left":
       result.margin = value(entry)
+    of "gap_width right":
+      result.rightMargin = value(entry)
+      hasRightMargin = true
     of "gap_width grid":
       result.gap = value(entry)
     else:
       discard
+
+  if not hasRightMargin:
+    result.rightMargin = result.margin
 
   for kind, entry in walkDir(getEnv("WMSE") / "panel"):
     if kind != pcDir:
