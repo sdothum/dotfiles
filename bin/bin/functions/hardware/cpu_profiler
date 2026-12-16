@@ -62,7 +62,7 @@ case $1 in
 						# if ($out ne $last_out) {
 						# if ((($out =~ /(\S+)/)[0] // 0) ne (($last_out =~ /(\S+)/)[0] // 0)) {
 						if (substr($out, 2, 4) ne substr($last_out, 2, 4)) {  # NOTE: sprintf "\t " format above
-							print "$out\n";
+							print "\r\e[K$out\n";  # \r\e[K clear beginning to end of line
 							$last_out = $out;
 						}
 					}
