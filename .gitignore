@@ -28,6 +28,7 @@
 **/caelwm/build*
 **/caelwm/caelwm-kernel*
 !**/dinit.d.@*/caddy
+**/caelwm-educational
 **/calcurse
 **/calibre
 **/cbftp
@@ -83,6 +84,7 @@
 **/.gnupg
 **/gtk
 **/guake
+**/halloy
 **/hbro
 **/HEAD
 **/helix/runtime*
@@ -206,6 +208,7 @@
 **/ranger
 **/remind
 **/retext
+**/rivulet
 **/rox
 **/rslsync
 **/rtorrent
@@ -221,7 +224,9 @@
 !**/chef/screen
 !**/query/screen
 **/.session*
+**/sigma-fp
 **/slrn
+**/soju
 **/spacemacs
 **/speedcrunch
 **/splitography.void
@@ -234,6 +239,7 @@
 !**/supernote/covers
 !**/supernote/koreader
 !**/supernote/MyStyle
+**/surf
 **/surfraw
 **/synapse
 **/.sync
@@ -295,6 +301,7 @@
 !**/.weechat/python/*.py
 **/.wego
 **/wego
+**/windowchef.flat
 **/wireplumber
 **/wmutils
 **/worm
