@@ -1,0 +1,9 @@
+# no need for font size +/- SEE: kak keybinds
+
+[keyboard]
+
+bindings = [
+	{ key = "=", mods = "Control", action = "ReceiveChar" },
+	{ key = "-", mods = "Control", action = "ReceiveChar" },
+] 
+
