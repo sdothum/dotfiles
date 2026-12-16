@@ -1,26 +1,26 @@
-# nimctlr development guidance
+# zephyr development guidance
 
 ## Architecture
 
 - windowchef is the primitive window-manager layer.
-- nimctlr is the policy, workflow, and geometry layer.
+- zephyr is the policy, workflow, and geometry layer.
 - sxhkd and ruler remain event sources.
 - Legacy shell commands are temporary compatibility backends.
-- Higher-level layouts, snapping, grids, and workflow policy belong in nimctlr.
+- Higher-level layouts, snapping, grids, and workflow policy belong in zephyr.
 
 ## Repositories
 
-- window manager "faouzia" (alias "windowchef")
+- window manager "cirrus" (alias "windowchef")
 	- window manager C lang source code
 		- /home/depot/CATLG/x11/faouzia/
 - window manager client "sirocco" (alias "waitron")
 	- window manager client C lang source code
 		- /home/depot/CATLG/x11/faouzia/client.c
-- nimctlr frontend (under development)
+- zephyr frontend (under development)
 	- nim source code
 		- $HOME/stow/nimctl/
 - backend scripts referenced by the nim frontend
-	-  $HOME/.config/faouzia/
+	-  $HOME/.config/cirrus/
 
 ## Code style
 

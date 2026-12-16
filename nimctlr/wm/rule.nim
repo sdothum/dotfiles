@@ -12,9 +12,9 @@ proc center(groupname: string = GroupDesk) =
   window.group(groupname)
   window.snap(Center)
 
-proc monocle(groupname: string = GroupDesk) =
+proc viewport(groupname: string = GroupDesk) =
   window.group(groupname)
-  window.size(Monocle)
+  window.size(Viewport)
 
 proc sizeA4Centered(groupname: string = GroupUtil) =
   window.group(groupname)
@@ -44,7 +44,12 @@ proc kak() =
 
   case window.count(ClassKak)
   of 1:
-    window.tile("3", "3")
+    case window.count(ClassQutebrowser)
+    of 0:
+      window.tile("3", "2")
+      # layout.fold("3", ClassKak)
+    else:
+      window.tile("3", "3")
   of 2 .. 3:
     layout.fold("4", ClassKak)
   else:
@@ -57,8 +62,9 @@ proc luakit() =
   window.spread(Left)
 
 proc manpage() =
+  window.group(GroupCode)
   window.size(A5)
-  layout.spread("3", "1", ClassManpage)
+  layout.spread("3", "1")
 
 proc pavucontrol() =
   window.group(GroupUtil)
@@ -87,19 +93,19 @@ proc dispatch*(verb: string, rest: seq[string]) =
     center()
 
   of "chromium", "firefox", "foliate", "oculante", "rapidraw":
-    monocle()
+    viewport()
   of "aerc", "halloy":
-    monocle(GroupComm)
+    viewport(GroupComm)
   of "fontmatrix":
-    monocle(GroupCode)
+    viewport(GroupCode)
   of "nicotine":
-    monocle(GroupPeer)
+    viewport(GroupPeer)
 
   of "mpv", "youtube":
     video1080p()
 
   of "qutebrowser":
-    tile3Columns(groups.nameCurrent(), ClassQutebrowser)
+    tile3Columns(GroupDesk, ClassQutebrowser)
   of "wiki":
     tile3Columns(GroupWiki, ClassWiki)
   of "zathura":

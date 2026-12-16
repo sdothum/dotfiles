@@ -18,7 +18,7 @@ const
   GroupUtil* = "UTIL"
   GroupWiki* = "WIKI"
 
-  Monocle* = "monocle"
+  Viewport* = "viewport"
   Terminal* = "terminal"
 
   Top* = "top"
@@ -26,9 +26,12 @@ const
   Left* = "left"
   Right* = "right"
 
-  Up*     = "up"
   Center* = "center"
-  Down*   = "down"
+  Near* = "near"
+  Far* = "far"
+
+  Up* = "up"
+  Down* = "down"
 
   Horizontal* = "horizontal"
   Vertical* = "vertical"
@@ -47,13 +50,3 @@ const
   B6* = "B6"
   A6* = "A6"
   B7* = "B7"
-
-const GroupNames* = [
-  GroupDesk,
-  GroupComm,
-  GroupCode,
-  GroupWiki,
-  GroupUtil,
-  GroupPlay,
-  GroupPeer
-]

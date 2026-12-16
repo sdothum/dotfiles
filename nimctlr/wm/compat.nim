@@ -1,11 +1,11 @@
-import std/[os, osproc, strutils]
+import std/[os, osproc, streams, strutils]
 
 #
 # Configuration
 #
 
 let TraceEnabled =
-  getEnv("NIMCTLR_TRACE").toLowerAscii() notin ["", "0", "false"]
+  getEnv("ZEPHYR_TRACE").toLowerAscii() notin ["", "0", "false"]
 
 #
 # Tracing
@@ -20,25 +20,21 @@ proc argvText(cmd: string, args: openArray[string]): string =
 
 proc traceCommand(cmd: string, args: openArray[string]) =
   if TraceEnabled:
-    stderr.writeLine("nimctlr: " & argvText(cmd, args))
+    stderr.writeLine("zephyr: " & argvText(cmd, args))
 
 proc traceStatus(cmd: string, args: openArray[string], code: int) =
   if TraceEnabled:
     stderr.writeLine(
-      "nimctlr: " & argvText(cmd, args) & " -> " & $code
+      "zephyr: " & argvText(cmd, args) & " -> " & $code
     )
 
 proc traceOutput(output: string) =
   if TraceEnabled:
-    stderr.writeLine("nimctlr: stdout: " & output)
+    stderr.writeLine("zephyr: stdout: " & output)
 
 #
 # Validation
 #
-
-proc requireNoArgs*(verb: string, args: seq[string]) =
-  if args.len != 0:
-    quit(verb & " expects no args")
 
 proc requireArgCount*(
   cmd: string,
@@ -71,7 +67,11 @@ proc requireArgs*(
   args: seq[string],
   minArgs: int
 ) =
-  requireArgs(command, args, minArgs, minArgs)
+  if args.len != minArgs:
+    quit(command & " expects " & $minArgs & " args")
+
+proc requireNoArgs*(command: string, args: seq[string]) =
+  requireArgs(command, args, 0)
 
 #
 # Process execution
@@ -119,6 +119,24 @@ proc shv*(
   ).strip()
 
   traceOutput(result)
+
+proc shvStatus*(
+  cmd: string,
+  args: openArray[string]
+): tuple[output: string, status: int] =
+  traceCommand(cmd, args)
+
+  let process = startProcess(
+    cmd,
+    args = args,
+    options = {poUsePath}
+  )
+
+  result.output = process.outputStream.readAll().strip()
+  result.status = waitForExit(process)
+  close(process)
+  traceStatus(cmd, args, result.status)
+  traceOutput(result.output)
 
 #
 # Validated argv helpers
