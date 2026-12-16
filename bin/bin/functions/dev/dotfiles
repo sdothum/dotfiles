@@ -33,11 +33,13 @@ UPTODATE="nothing to commit, working tree clean"
 
 cd $STOW
 git reset >/dev/null  # undo any previous aborted dotfiles
-# syncthing housekeeping
-find . -name '*.sync-conflict-*' -exec rm {} \;
-find . -name '*.syncthing.hsts.tmp' -exec rm {} \;
-sudo find . -name '.uuid' -exec rm {} \;
-find -regex '.*\/\.[^\]+\.kak\.[^.][^.][^.][^.][^.][^.]' -exec mv -v {} /tmp/ \;
+
+cleanup() {
+	find . -name '*.sync-conflict-*' -exec rm {} \;
+	find . -name '*.syncthing.hsts.tmp' -exec rm {} \;
+	sudo find . -name '.uuid' -exec rm {} \;
+	find -regex '.*\/\.[^\]+\.kak\.[^.][^.][^.][^.][^.][^.]' -exec mv -v {} /tmp/ \;
+}
 
 # update stow from separate project directories
 # for i in /etc/dinit.d.@* ;do /usr/bin/rsync -avq --delete $i $STOW/dinit/etc/ ;done
