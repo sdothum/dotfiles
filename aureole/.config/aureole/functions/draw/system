@@ -138,6 +138,7 @@ awk -v mode="$(recipe statusbar)" -v sensor="$SENSOR" '
 BEGIN {
 	for (i = 1; i < ARGC; i++) files[i] = ARGV[i]
 	n = ARGC - 1
+	sym = (mode == "average") ? "⁼" : "⌃"
 
 	while (1) {
 		# 1. Clock (replaces: clock -i 1 -sf "S%s")
@@ -181,7 +182,7 @@ BEGIN {
 		}
 		if (count > 0) {
 			val = (mode == "average") ? (sum / count) : max
-			printf "C%4.2f ɢʜz\n", val / 1000000
+			printf "C%s%4.2f ɢʜz\n", sym, val / 1000000
 		}
 
 		fflush()
