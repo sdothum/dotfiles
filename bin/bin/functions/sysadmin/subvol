@@ -12,7 +12,7 @@ NVME=${NVME:-/dev/nvme1n1p3}
 
 subvol() {
 	mount | grep -q /mnt && sudo umount /mnt
-	sudo mount -noatime,compress=lzo,space_cache=v2,subvol=$1 $NVME /mnt
+	sudo mount -o noatime,compress=lzo,space_cache=v2,subvol=$1 $NVME /mnt
 	ditto btrfs "/mnt/$1"
 }
 

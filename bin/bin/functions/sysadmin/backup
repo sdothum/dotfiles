@@ -6,11 +6,12 @@
 
 # ................................................................ Rsync wrapper
 
-usage() { usage: "$(basename $0) root | home | all"; exit 1; }
+usage() { usage: "$(basename $0) [-D] root | home | all"; exit 1; }
 
 NVME=${NVME:-/dev/nvme1n1p3}
 EXCLUDE='--exclude=/dev --exclude=/home --exclude=/mnt --exclude=/net --exclude=/proc --exclude=/run --exclude=/sys --exclude=/tmp'
-# DRYRUN='--dry-run'
+
+[ $1 = '-D' ] && { DRYRUN='--dry-run'; shift; }
 
 [ $noprompt ] || { ifno "backup $1" && exit; }
 trace -- "backup $1"
