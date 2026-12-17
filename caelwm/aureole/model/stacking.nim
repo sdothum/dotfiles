@@ -13,6 +13,9 @@ type
     unmanagedAbove*: seq[WindowId]
 
 
+# Inline exposes this small predicate at its nested-loop call sites (E04A).
+# Widening int32 coordinates and uint32 extents makes endpoints fit in int64;
+# eliminating provably unnecessary checks is the compiler's job (E04/E07).
 # Tests strict rectangle overlap, excluding zero-sized rectangles and touching edges.
 
 proc overlaps*(a, b: Geometry): bool {.inline.} =

@@ -98,7 +98,7 @@ type
     path*: string
     clients: seq[IpcClient]
     initialized: bool
-    ready: bool
+    readinessDemand: bool
     snapshotReady*: bool
     snapshotBody: string
     focused: string
@@ -159,6 +159,9 @@ proc responseOk(kind: uint8): string =
   result = frame(result)
 
 
+# Reserve capacity, not length, before appending the known payload size (E02).
+# The overflow guard preserves the growth path if size + 4 cannot fit in int.
+# Framing still constructs an independent string; reservation is not zero-copy.
 # Frames a versioned successful response with its kind and body.
 
 proc responseData(kind: uint8, body: string): string =
@@ -454,10 +457,8 @@ proc processInput(server: var IpcServer, client: var IpcClient): bool =
           if decoded.request.kind == drSetLayoutBias: RequestSetLayoutBias
           else: RequestQueryLayoutBias, $localBias().get))
     of drAwaitReady:
-      if server.ready:
-        queueResponse(client, responseOk(ResponseDaemonReady))
-      else:
-        client.awaitingReady = true
+      client.awaitingReady = true
+      server.readinessDemand = true
     of drQueryFocused, drQueryCurrentGroup, drQuerySnapshot, drQueryClientState,
         drQueryClientList, drQueryClientClass:
       let cached = server.cachedResponse(decoded.request)
@@ -653,12 +654,24 @@ proc close*(server: var IpcServer) =
 proc descriptor*(server: IpcServer): cint = cint(server.listener)
 
 
-# Marks listener readiness once and queues acknowledgements for pending readiness clients.
+# Consumes the coalesced demand from newly received readiness requests.
+
+proc takeReadinessDemand*(server: var IpcServer): bool =
+  result = server.readinessDemand
+  server.readinessDemand = false
+
+
+# Reports whether a fresh observation still has readiness clients to complete.
+
+proc hasReadinessWaiters*(server: IpcServer): bool =
+  for client in server.clients:
+    if client.awaitingReady:
+      return true
+
+
+# Queues point-in-time success after fresh observation, reconciliation and history installation.
 
 proc markReady*(server: var IpcServer) =
-  if server.ready:
-    return
-  server.ready = true
   for client in server.clients.mitems:
     if client.awaitingReady:
       queueResponse(client, responseOk(ResponseDaemonReady))
@@ -681,6 +694,8 @@ proc service*(server: var IpcServer, invalidationFd: cint): bool =
     watched[0] = TPollfd(fd: invalidationFd, events: POLLIN, revents: 0)
     for index, descriptor in descriptors:
       watched[index + 1] = descriptor
+  # The timeout lets the next turn service waiter deadlines even without I/O.
+  # Ready descriptors wake poll immediately; 250 ms is not an IPC delay (E05A).
   let count = poll(addr watched[0], watched.len.Tnfds, 250)
   if count <= 0:
     return false

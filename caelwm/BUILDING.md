@@ -1,21 +1,25 @@
 # Build and system-wide installation
 
-## Current production baseline — 2026-12-13
+## Owner-confirmed baseline — 2026-12-13; build policy updated by E06B
 
 All four CaelWM commands resolve to /usr/local/bin. Installed
 aureole, borealis, aether and aetherd match their respective local build/ artifacts
 by passive SHA-256 comparison. The owner confirms the running Aureole and Aetherd
 hashes match their installed executables; no process probe was performed here.
 
-SP01I is permanently adopted. Q01 Aureole O2 is adopted; Q02 LTO is not.
+SP01I and Q01 Aureole O2 are permanently adopted. E06B permanently adopts
+Aureole-only LTO after E06 qualification and the owner-accepted E06A runtime trial.
+Q02 remains historical context. Borealis, Aether and Aetherd retain non-LTO recipes.
+See [E06B completion](experiments/nim-efficiency/E06B/REPORT.md) for the new local
+build identities; this adoption does not install or activate those executables.
 The owner's uncommitted cpu_watch .layer(Above) source change is preserved.
 [RIGHT_MARGIN_DESIGN.md](RIGHT_MARGIN_DESIGN.md) records the source revision,
 exact executable identities and the proposed independent-margin correction.
 
-Installation and activation have occurred according to the owner-confirmed
-baseline. They remain separate operations for future changes. No build,
-installation, runtime test or restart is performed by this documentation assignment.
-Commands below document future procedures; they were not executed in this review.
+The installed/running identities above describe the earlier owner-confirmed
+baseline. E06B performs a fresh local production build and focused offline
+regressions, documented in its completion report. Installation and activation
+remain separate, owner-controlled operations.
 
 ## Build
 
@@ -40,10 +44,17 @@ dash -n config/xinitrc.aureole
 Choose a fresh, unused project-local BUILD_DIR/cache for a clean rebuild;
 build-review above is an example, not permission to overwrite an existing directory.
 Preserve build-finalization and other retained evidence builds. The current Makefile
-adds Q01's --passC:-O2 to ordinary Aureole compilation (no release/test define).
+retains Q01's --passC:-O2 for ordinary Aureole compilation (no release/test define)
+and adds --passC:-flto --passL:-flto exclusively to Aureole, including its C bridges.
 Borealis uses release, noSignalHandler and clientVersion=0.5.2; both controllers
 use release. LegacyVersion=0.5.2 remains the WM define. Preserve the existing ORC
-configuration. No LTO or memory-manager change is part of the current recipe.
+configuration. No memory-manager change is part of E06B. Aureole LTO retains
+the serial-LTRANS warning and higher link-time cost documented in E06/E06A.
+The owner reports flawless normal use and deliberate WM exercise, plus three
+consecutive successful cold reboots with a 100 ms autostart delay. START01 visual
+staggering is separate; START02 remains deferred. Retained E06A candidate and
+known-good non-LTO rollback executables remain available beneath
+experiments/nim-efficiency/E06A/bin/.
 
 Dependencies: Nim/stdlib and a C compiler; XCB/X11 development headers; libxcb,
 xcb-render, xcb-randr and xcb-keysyms for Aureole; libxcb for Borealis and the

@@ -56,6 +56,9 @@ type ClientToken* = object
   value: string
 
 
+# lent borrows the stored string at the return boundary for synchronous append;
+# the token must remain alive and unchanged through that use. Public `$` still
+# returns an owner for callers that retain the text (E03/E03A).
 # Returns nonempty token text, rejecting uninitialized client tokens with ValueError.
 
 proc tokenValue(token: ClientToken): lent string =
@@ -75,6 +78,8 @@ proc validateClientToken*(token: ClientToken) =
 proc `$`*(token: ClientToken): string = token.tokenValue
 
 
+# Scan characters directly instead of owning temporary substrings. The returned
+# token still owns its text independently of later input mutation (E04A).
 # Validates the lowercase epoch:generation grammar and rejects generation zero.
 
 proc parseClientToken*(value: string): ClientToken =
@@ -287,6 +292,9 @@ proc tryClientToken*(winid: string): Option[ClientToken] =
       return client.token
 
 
+# Append rows into one output owner to avoid row and decimal-string temporaries.
+# int64 represents every uint32 group without sign changes; add copies borrowed
+# token bytes synchronously into the output (E02B/E03A).
 # Serializes snapshot records, selecting version 2 only for uniformly token-bearing clients.
 
 proc serializeWmSnapshot*(snapshot: WmSnapshot): string =

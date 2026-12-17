@@ -40,10 +40,31 @@ queries and readiness synchronization.
 .SH LIFECYCLE
 After opening IPC, the daemon attaches X11 observation, subscribes to events,
 reconciles stale state, and queries the WM snapshot.
-It logs a BASELINE and marks readiness after the first successful refresh
-has established the baseline and completed initial refresh processing.
+It logs a BASELINE after accepting the initial snapshot.
 .B aether daemon await
-waits for that readiness response without an overall timeout.
+requests a fresh, valid snapshot of the currently serving WM. The response is
+queued only after required snapshot reconciliation succeeds and baseline/history
+are installed, with consistent root PID and EWMH support-window/self-reference
+properties across observation and reconciliation. Concurrent requests received
+before that pass share the observation. Identity advertisement alone is
+insufficient; an acknowledged snapshot is required even for an empty WM.
+There is no overall readiness timeout. Failed observation or reconciliation
+leaves readiness requests pending; a successful stored-snapshot repair requires
+a fresh validating refresh before completion.
+.PP
+This is a point-in-time barrier. It does not guarantee continuing WM availability,
+successful snapshot-file publication, completion of deferred lifecycle cleanup,
+completion of future rules or application launches, or visual desktop completion.
+PID and support-window properties can be stale or reused and are read separately;
+they are consistency checks, not an absolute WM generation identifier. A WM can
+change after the checked boundary, including before the response is delivered.
+Already queued responses are retained after later observation loss.
+.PP
+Readiness does not depend on aureolerc completion, post-await directory creation,
+final group configuration, panel availability or an empty event queue. Missing
+current-group state and empty/NullGroup snapshots retain their existing valid
+reconciliation semantics. A permanently unreconciled membership path can keep
+await pending indefinitely.
 .PP
 Existing baseline clients do not receive ClientAdded rules simply because
 the daemon started. Later added clients and selected title changes can
@@ -52,7 +73,7 @@ groups, focus or stacking according to their compiled policy.
 .PP
 X11 invalidation events trigger refreshes. Periodic authoritative snapshots
 also detect a missing or replacement WM. On observation loss the daemon
-invalidates the cache, removes the published WM snapshot, and retries
+immediately invalidates the cache, attempts to remove the published WM snapshot, and retries
 attachment after about one second while continuing to service local IPC.
 Unavailable snapshot queries report errors rather than cached success.
 .PP

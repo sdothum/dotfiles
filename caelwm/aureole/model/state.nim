@@ -113,6 +113,10 @@ proc contains*(state: WmState; window: WindowId): bool =
   state.byWindow.hasKey(window)
 
 
+# Hash lookup avoids a linear list walk, but still hashes and probes two tables.
+# The Option owns a record value, not a reference into the table; allocation-free
+# does not mean copy-free. Aureole's selective LTO can expose unused result work
+# to GCC across modules without changing this lookup algorithm (E06B/E07).
 # Returns the managed client for the supplied identity, or none when it is absent.
 
 proc lookup*(state: WmState; window: WindowId): Option[ClientState] =
@@ -135,6 +139,8 @@ proc replaceClient*(state: var WmState; client: ClientState): bool =
   true
 
 
+# The independent sequence preserves the traversal when callers change identities
+# or ordering; read-only iteration is not a general replacement (E03A).
 # Copies client records in the authoritative managed identity order.
 
 proc clientsInManagedOrder*(state: WmState): seq[ClientState] =
@@ -143,6 +149,8 @@ proc clientsInManagedOrder*(state: WmState): seq[ClientState] =
     result.add(state.identities[id])
 
 
+# Reserve the known count and project directly: building full ClientState records
+# first would add an intermediate sequence and traversal (E02).
 # Projects managed XIDs into an independent owner in authoritative identity order.
 
 proc managedWindowIds*(state: WmState): seq[uint32] =
@@ -450,6 +458,8 @@ proc confirmUnmap*(state: var WmState; window: WindowId):
   state.identities[id].groupUnmapPending = false
 
 
+# A presence query needs neither an owning sequence nor every matching record.
+# Early termination removes that work; this is an API/algorithm gain (E03/E07).
 # Reports group membership without constructing a client snapshot.
 
 proc hasGroupClients*(state: WmState; group: RawGroup): bool =
@@ -457,6 +467,9 @@ proc hasGroupClients*(state: WmState; group: RawGroup): bool =
     if state.identities[id].group == group: return true
 
 
+# This inline iterator expands traversal without a closure or result sequence.
+# Ordinary read-only parameters already borrow here; explicit lent is not needed.
+# Keep owning snapshots for traversals that mutate the model (E03/E03A).
 # Visits surviving focus-history records while the caller keeps model state unchanged.
 
 iterator focusOrderItems*(state: WmState): ClientState =

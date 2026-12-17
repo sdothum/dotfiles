@@ -51,6 +51,11 @@ proc refresh(
   notifyBootstrap = false,
   timeoutMs = 2000
 ): bool =
+  let validatingReadiness = ipc.hasReadinessWaiters()
+  var identity: WmIdentity
+  if validatingReadiness and not query.tryWmIdentity(identity):
+    stderr.writeLine("SNAPSHOT_FAILED " & query.lastFailure)
+    return false
   var current: WmSnapshot
   if not tryWmSnapshotDirect(query, current, timeoutMs):
     let stage = if query.lastFailure.len > 0: " " & query.lastFailure else: ""
@@ -92,6 +97,9 @@ proc refresh(
       title: title,
       titleAvailable: titleAvailable
     ))
+  # Reuse bytes only within this refresh while current stays unchanged (E01).
+  # The IPC cache keeps an independent owner; file publication consumes bytes
+  # synchronously. Neither consumer retains a borrow of this local string.
   let serialized = serializeWmSnapshot(current)
   ipc.cacheSnapshot(serialized, focused,
     current.currentGroup, cachedClients)
@@ -175,6 +183,13 @@ proc refresh(
     discard notifyPanels(changes)
   previous = current
   previousMetadata = cachedClients
+  if validatingReadiness:
+    var confirmed: WmIdentity
+    if not query.tryWmIdentity(confirmed) or confirmed != identity:
+      stderr.writeLine("SNAPSHOT_FAILED WM_IDENTITY_CHANGED")
+      return false
+    if pendingReconcile.isNone:
+      ipc.markReady()
   true
 
 initializeResidentBias()
@@ -261,6 +276,9 @@ while true:
   if not lifecycle.service(event):
     stderr.writeLine("WINDOW_STATE_CLEANUP_DEFERRED")
 
+  if ipc.takeReadinessDemand():
+    retry = true
+
   if retry:
     let refreshed = refresh(event, query, previous, previousMetadata, havePrevious, pendingReconcile, ipc,
       notifyBootstrap, snapshotTimeoutMs)
@@ -269,56 +287,42 @@ while true:
     snapshotTimeoutMs = 2000
     retry = false
     if not refreshed:
+      loseObservation(event, query, ipc, previous, havePrevious, pendingReconcile)
       observationReady = false
       nextReconnect = epochTime() + 1.0
       # Keep the daemon's local IPC responsive while the WM is absent.  The
       # next loop will retry XCB attachment after servicing bounded clients.
       discard ipc.service(-1)
       continue
-    # refresh() has now installed `previous` and completed either baseline
-    # establishment or the normal diff path.  From here, later clients are
-    # eligible for post-baseline ClientAdded processing.
-    ipc.markReady()
+    # Accepted observations advance baseline/history even when reconciliation
+    # is pending. Readiness completion belongs to the validated refresh boundary.
     if drainLifecycle(event):
       retry = true
-      continue
-
-  if pendingReconcile.isSome:
-    let invalidationReady = ipc.service(event.descriptor())
-    if invalidationReady:
-      if not event.healthy():
-        observationReady = false
-        snapshotTimeoutMs = 100
-        nextReconnect = epochTime() + 1.0
-      elif drainLifecycle(event):
-        retry = true
-      continue
-    if reconcileSnapshot(pendingReconcile.get()):
-      pendingReconcile = none(WmSnapshot)
-    else:
-      stderr.writeLine("RECONCILE_FAILED")
-    continue
 
   let invalidationReady = ipc.service(event.descriptor())
-  if invalidationReady:
-    if not event.healthy():
-      observationReady = false
-      snapshotTimeoutMs = 100
-      nextReconnect = epochTime() + 1.0
-    elif drainLifecycle(event):
-      retry = true
-    continue
   if not event.healthy():
     stderr.writeLine("EVENT_WAIT_FAILED")
+    loseObservation(event, query, ipc, previous, havePrevious, pendingReconcile)
     observationReady = false
     snapshotTimeoutMs = 100
     nextReconnect = epochTime() + 1.0
     continue
+  # Keep authoritative recovery reachable even while reconciliation is pending
+  # or invalidation/IPC descriptors remain busy. Parked awaits alone do not retry.
   if drainLifecycle(event):
     retry = true
-  elif epochTime() - lastProbe >= 1.0:
-    # A WM can disappear without changing the XCB connection state.  Periodic
-    # authoritative snapshots detect that case and also bootstrap a replacement
-    # WM whose root properties have not generated an invalidation yet.
+  if ipc.takeReadinessDemand():
+    retry = true
+  if epochTime() - lastProbe >= 1.0:
     snapshotTimeoutMs = 100
     retry = true
+  if retry:
+    continue
+  if pendingReconcile.isSome and not invalidationReady:
+    if reconcileSnapshot(pendingReconcile.get()):
+      pendingReconcile = none(WmSnapshot)
+      # Stored-state repair cannot certify the currently serving WM. Reobserve
+      # and reconcile a fresh snapshot before releasing this readiness batch.
+      retry = true
+    else:
+      stderr.writeLine("RECONCILE_FAILED")

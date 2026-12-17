@@ -171,6 +171,8 @@ type X11SnapshotQuery* = object
   responseAtom: XcbAtom
   requestAtom: XcbAtom
   replyWindow: XcbWindow
+  wmPidAtom: XcbAtom
+  supportAtom: XcbAtom
   lastFailure*: string
   lastResponse*: string
 
@@ -324,6 +326,8 @@ proc close*(query: var X11SnapshotQuery) =
   query.commandAtom = 0
   query.responseAtom = 0
   query.requestAtom = 0
+  query.wmPidAtom = 0
+  query.supportAtom = 0
   query.lastResponse = ""
   # lastFailure is diagnostic only; failed() sets it after cleanup.
 
@@ -361,6 +365,59 @@ proc open*(query: var X11SnapshotQuery): bool =
     query.close()
     return query.failed("INTERN_ATOMS")
   query.root = screen.data.root
+  true
+
+
+type WmIdentity* = object
+  pid*, supportWindow*: uint32
+
+
+# Copies exactly one nonzero 32-bit property value and frees the XCB-owned reply.
+
+proc identityWord(connection: ptr XcbConnection, cookie: XcbGetPropertyCookie,
+    expectedType: XcbAtom, value: var uint32): bool =
+  var error: ptr XcbGenericError
+  let reply = xcb_get_property_reply(connection, cookie, addr error)
+  let protocolError = error != nil
+  if error != nil: c_free(error)
+  if reply == nil: return false
+  defer: c_free(reply)
+  if protocolError or reply.format != 32 or reply.propertyType != expectedType or
+      reply.valueLen != 1 or reply.bytesAfter != 0 or
+      xcb_get_property_value_length(reply) != sizeof(uint32).cint:
+    return false
+  copyMem(addr value, xcb_get_property_value(reply), sizeof(value))
+  value != 0
+
+
+# Checks root PID and EWMH support/self-reference properties on the query connection.
+# These separately read, reusable values are a consistency check, not a WM generation ID.
+
+proc tryWmIdentity*(query: var X11SnapshotQuery, identity: var WmIdentity): bool =
+  if not query.isOpen(): return query.failed("CONNECT")
+  let connection = cast[ptr XcbConnection](query.connection)
+  if (query.wmPidAtom == 0 and
+      not intern(connection, "_NET_WM_PID", query.wmPidAtom)) or
+      (query.supportAtom == 0 and
+      not intern(connection, "_NET_SUPPORTING_WM_CHECK", query.supportAtom)):
+    return query.failed("INTERN_WM_IDENTITY")
+  let pidCookie = xcb_get_property(connection, 0, query.root, query.wmPidAtom,
+    6'u32, 0, 1) # CARDINAL
+  let supportCookie = xcb_get_property(connection, 0, query.root, query.supportAtom,
+    33'u32, 0, 1) # WINDOW
+  var observed: WmIdentity
+  # Consume both replies even if the first property is invalid.
+  let pidValid = identityWord(connection, pidCookie, 6'u32, observed.pid)
+  let supportValid = identityWord(connection, supportCookie, 33'u32,
+    observed.supportWindow)
+  if not pidValid or not supportValid or observed.supportWindow == query.root:
+    return query.failed("WM_IDENTITY")
+  var self: uint32
+  if not identityWord(connection, xcb_get_property(connection, 0,
+      observed.supportWindow, query.supportAtom, 33'u32, 0, 1), 33'u32, self) or
+      self != observed.supportWindow:
+    return query.failed("WM_IDENTITY_SELF")
+  identity = observed
   true
 
 

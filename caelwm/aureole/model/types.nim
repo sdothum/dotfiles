@@ -2,6 +2,9 @@
 
 import std/options
 
+# Distinct IDs retain their scalar representation while preventing accidental mixing.
+# Borrowed equality below reuses the scalar operation without a stored type tag
+# (E07); this representation property does not make every helper call free.
 type
   WindowId* = distinct uint32
   ClientId* = distinct uint64
@@ -60,6 +63,8 @@ type
     wsvWithdrawn,
     wsvOther
 
+  # This record contains only value fields: copying it needs no ORC retain/release
+  # of heap owners. Its size and Option materialization still matter (E07).
   ClientState* = object
     id*: ClientId
     window*: WindowId
@@ -87,6 +92,8 @@ proc `==`*(a, b: ClientGeneration): bool {.borrow.}
 proc `==`*(a, b: RawGroup): bool {.borrow.}
 
 
+# In checked builds even an inline scalar conversion can retain diagnostic-frame
+# work; caller visibility and compiler optimization determine what survives (E07).
 # Returns the identifier's underlying unsigned representation at the protocol boundary.
 
 proc raw*(id: WindowId): uint32 {.inline.} = uint32(id)

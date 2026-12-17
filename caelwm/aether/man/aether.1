@@ -29,10 +29,23 @@ An optional argument in one command does not imply support in other commands.
 .SS "DAEMON"
 .TP 7
 .B daemon await
-Wait for the daemon to establish its snapshot baseline and finish initial
-refresh processing. Retry an unavailable socket every 100 milliseconds;
-there is no overall timeout. Other IPC errors fail immediately.
+Wait for a fresh, valid snapshot of the currently serving WM, successful required
+snapshot reconciliation, and installation of the daemon baseline/history before
+the response is queued. Existing root PID and EWMH support-window/self-reference
+properties must remain consistent across the observation and reconciliation
+boundary; an acknowledged snapshot is required even for an empty WM. These
+separately read, reusable properties are not an absolute WM generation identifier.
+Retry an unavailable socket every 100 milliseconds; there is no overall timeout.
+Other IPC errors fail immediately. Failed observation or required reconciliation
+keeps the request pending until recovery and fresh validation.
 This command does not launch the daemon.
+.PP
+Success is a point-in-time barrier and does not guarantee continuing WM
+availability, successful snapshot-file publication, completion of deferred
+lifecycle cleanup, completion of future rules or application launches, or visual
+desktop completion. A WM may change after validation, including before delivery
+of an already queued response. Readiness does not wait for aureolerc to finish,
+post-await directories, panels or event-queue quiescence.
 
 .
 .SS "DISPLAY"
