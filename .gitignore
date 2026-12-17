@@ -166,7 +166,7 @@
 **/nnn/.config/nnn/bookmarks
 **/nnn/.config/nnn/.*.tmp
 **/nnn/.config/nnn/mounts
-**/nnn/.config/nnn/plugins
+**/nnn/.config/nnn/plugins/*
 !**/nnn/.config/nnn/plugins/._*
 !**/nnn/.config/nnn/plugins/_*
 **/nnn/.config/nnn/.selection
@@ -287,7 +287,7 @@
 **/.vim/config/timestamp
 **/.vim/job
 **/.vim/.netrwhist
-**/.vim/plugged
+**/.vim/plugged/*
 !**/.vim/plugged/vim-duochrome
 **/.vim/plugin
 **/.vim/spell
