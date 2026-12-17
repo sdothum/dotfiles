@@ -20,9 +20,10 @@ wp:volume
 udev
 void 'runit' && pulse || { sv -u check pipewire || pulse; }
 
-# while [ "$(grep BASELINE /tmp/aureole.log)" = '' ] ;do
-# 	sleep 0.1
+# until grep -q BASELINE /tmp/aureole.log 2>/dev/null; do
+#     sleep 0.1
 # done
+# sleep 0.1
 aether daemon await
 
 aether group focus $(aether group id "DESK")
