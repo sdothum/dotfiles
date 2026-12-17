@@ -12,7 +12,7 @@ usage() {
 	echo "$(basename $0) [<stowdir>] add [-f] <package>[/<filespec>]* | rm <filespec>
 $(basename $0) amend|comment [<comment>] | redo|undo
 $(basename $0) init [<comment>] | bulk <comment> | sync
-$(basename $0) dry-run | folders|ignore | list | log | hints | nohints
+$(basename $0) dry-run | folders | ignore | list | log | hints | nohints
 
 see $DOTFILES" | usage:
 	exit 1
@@ -34,6 +34,7 @@ UPTODATE="nothing to commit, working tree clean"
 cd $STOW
 git reset >/dev/null  # undo any previous aborted dotfiles
 
+# NOTE: this should be moved into a standalone housekeeping script
 cleanup() {
 	find . -name '*.sync-conflict-*' -exec rm {} \;
 	find . -name '*.syncthing.hsts.tmp' -exec rm {} \;
