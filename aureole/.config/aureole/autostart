@@ -6,7 +6,7 @@
 
 # .................................................................... Autostart
 
-DELAY=0.10                      # window draw time separation
+DELAY=0.01                      # window xorg connect time separation
 
 sudo iwconfig wlp9s0 power off  # disable powersave mode (to prevent sleeping connection)
 draw root
@@ -31,10 +31,12 @@ aether group focus $(aether group id "DESK")
 recipe -t autostart:oneshot && recipe autostart | while read cmd ;do
 	ditto autostart "$cmd"
 	[ "${cmd%%#*}" ] && eval ${cmd#*. } &
-	sleep $DELAY  # allow window time to draw
+	sleep $DELAY  # allow window time to establish connection to xorg
+	[ -z "$classname" ] && classname=$(borealis window classname)
 done
 recipe -d autostart:oneshot  # SEE: .xinitrc
-draw panel
+# NOTE: delay picom to avoid visual compositor refresh and (??) staggered window draws (nvidia driver issue?)
+(xdotool search -sync -classname "$classname" >/dev/null; draw panel) &
 
 # if not booting with dinit.. (issue running as runit service)
 if void 'runit' ;then
