@@ -6,14 +6,21 @@
 
 # .......................................................................... CPU
 
-# Usage: cpu_watch [<5GHz range>], default 5.5GHz and above
+# Usage: cpu_watch [-[0|1|2]] [<5GHz range>], default 5.5GHz and above
 #
 # NOTE: set /sys/devices/system/cpu/*/cpufreq/scaling_governor to "performance"
 
 STREAM=$FIFO/cpu_profiler
-default=5           # profile ryzen 5.[${default}-9] GHz range
-interval=3          # cumulative polling interval
-subinterval=0.0333  # cpu polling slice
+default=5                        # profile ryzen 5.[${default}-9] GHz range
+interval=3                       # cumulative polling interval
+subinterval=0.0333               # cpu polling slice
+oscillation=1                    # 0=none, 1,2
+
+case $1 in
+	-0 ) oscillation=0; shift ;;  # every interval
+	-1 ) oscillation=1; shift ;;  # only unique GHz
+	-* ) oscillation=2; shift ;;  # suppress GHz oscillation
+esac
 
 mkfifo()  { [ -e $1 ] && rm -rf $1; mkdir -p ${1%/*}; /bin/mkfifo $1; }
 
@@ -27,7 +34,7 @@ case $1 in
 	stream )
 		clear
 		threshold=${2%???}.${2#?}
-		echo "${white} CPU — Peak GHz/Threads ≥${threshold%?}"
+		echo "${white}Peak GHz (OSC $3)/Threads ≥${threshold%?}"
 		printf "\033[2;r\033[2;1H"  # \033[2;r restrict scrolling to row 2 through bottom
 
 		trap 'printf "\033[r"' EXIT
@@ -48,22 +55,21 @@ case $1 in
 			use Time::HiRes qw(time sleep);
 			$| = 1;
 
-			my ($interval, $sub, $range_mhz) = @ARGV;
+			my ($interval, $sub, $range_mhz, $oscillation) = @ARGV;
 			my $range_khz = $range_mhz * 1000;
 			my @files = glob("/sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_cur_freq");
-			my ($prev, $khz, $max_active, $last_out) = (-1, 0, 0, "");
+			my ($prev, $khz, $max_active, $last1, $last2) = (-1, 0, 0, "", "");
 
 			while (1) {
 				my $now = int(time() / $interval);
 				if ($now != $prev) {
 					if ($prev != -1 && $khz > 0) {
-						# my $out = sprintf("\t %.2f ɢʜz %2dᴛ", $khz / 1_000_000, $max_active);
 						my $out = sprintf("\t %.2f ɢʜz/ᴛ %2d", $khz / 1_000_000, $max_active);
-						# if ($out ne $last_out) {
-						# if ((($out =~ /(\S+)/)[0] // 0) ne (($last_out =~ /(\S+)/)[0] // 0)) {
-						if (substr($out, 2, 4) ne substr($last_out, 2, 4)) {  # NOTE: sprintf "\t " format above
+						my $ghz = substr($out, 2, 4);  # NOTE: sprintf "\t " format above
+						if ($oscillation == 0 || ($oscillation == 1 && $ghz ne $last1) || ($oscillation == 2 && $ghz ne $last1 && $ghz ne $last2)) {
 							print "\r\e[K$out\n";  # \r\e[K clear beginning to end of line
-							$last_out = $out;
+							$last2 = $last1;
+							$last1 = $ghz;
 						}
 					}
 					$khz = 0;
@@ -87,10 +93,10 @@ case $1 in
 
 				sleep($sub);
 			}
-		'  "$interval"  "$subinterval"  "$range" > "$STREAM" &
+		'  "$interval"  "$subinterval"  "$range" "$oscillation" > "$STREAM" &
 		;;
 esac
 
-term cpu_profiler class=cpu_profiler 30x30 cpu_profiler stream $range
+term cpu_profiler class=cpu_profiler 30x30 cpu_profiler stream $range $oscillation
 
 # kak: filetype=sh
