@@ -58,8 +58,6 @@ if [ "$1" = '--' ] ;then
 			SEP="  %{F-}%{F$INACTIVE_FG}%{F-}%{F$ACTIVE_FG}  "  # bottom bar
 			DIV="${TAG_PAD}%{F$INACTIVE_FG}%{F-}${TAG_PAD#?}"
 		fi
-		# AT="  %{F-}%{F$INACTIVE_FG}@%{F-}%{F$ACTIVE_FG}  "
-		AT="   "
 	}
 
 	# ..................................................................... Geometry

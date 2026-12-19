@@ -14,6 +14,8 @@ recipe -t panel/system || exit
 [ $1 ] && panel_offsetY=$1
 
 sep
+# AT="  %{F-}%{F$INACTIVE_FG}@%{F-}%{F$ACTIVE_FG}  "
+AT="   "
 
 if [ $STARTREK ] ;then
 	OCCUPIED=''
@@ -88,9 +90,8 @@ currently() {
 # ............................................................... FIFO read loop
 
 SPC=" "  # U+00a0 monospace cell width
-notify system "$AT"
 # cpu_stat() { stat="$cpu_usage ${STATPAD}$cpu_speed ${STATPAD}$cpu_temp ${STATPAD}$mem_usage${TAG_PAD}"; }
-cpu_stat() { stat="%{F$ACTIVE_FG}$cpu_usage${SEP}$cpu_speed${AT}$cpu_temp${SEP}$mem_usage%{F-}"; }
+cpu_stat() { stat="%{F$ACTIVE_FG}$cpu_usage${SEP}$cpu_speed${AT:-$SEP}$cpu_temp${SEP}$mem_usage%{F-}"; }
 
 caps() {
 	if capslock ;then

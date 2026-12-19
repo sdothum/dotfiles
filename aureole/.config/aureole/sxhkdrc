@@ -105,7 +105,7 @@ super + {_,ctrl} + space
 	borealis window maximize --{vertical,horizontal}
 
 super + shift + m ; {super + shift + m,p,f,d,m}
-	aether window size {video --larger,paper --smaller,paper --larger,video --smaller,video --larger}
+	aether window size {video --larger . window snap center,paper --smaller,paper --larger,video --smaller . window snap center,video --larger . window snap center}
 
 super + shift + {Left,Down,Up,Right}
 	borealis window resize --relative {-50 0,0 50,0 -50,50 0}
