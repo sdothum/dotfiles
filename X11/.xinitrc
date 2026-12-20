@@ -1,7 +1,6 @@
 #!/usr/bin/dash
 # sdothum - 2016 (c) wtfpl
 
-
 # X11 Initialization
 # ══════════════════════════════════════════════════════════════════════════════
 
@@ -96,7 +95,7 @@ case $interface in
 	HDMI* ) OFF="--output $(interface dp) --off"   || unset OFF ;;
 	*     ) OFF="--output $(interface dp) --off"   || unset OFF ;;
 esac
-ditto interface "$OFF"
+ditto interface "${OFF:-$interface}"
 
 case $(hostname) in
 	# luna ) xrandr --output DVI-D-1 --mode 1680x1050 --output HDMI-1 --primary --mode 1920x1080 --rate 60 --left-of DVI-D-1 --dpi 96 ;;
