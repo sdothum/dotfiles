@@ -33,7 +33,7 @@ dinit() {
 	# configure dinit daemon
 	[ "$1" = -u ] && { user=--user; svroot=$HOME/.config; shift; } || { super=sudo; svroot=/etc; }
 	case $1 in
-		''      ) sv list | grep -v '\] early-'; ls; usage ;;
+		''      ) sv list | grep -v '\] early-'; console || { ls; usage; } ;;
 		'@'     ) sv list | pager; ls; usage ;;
 		disable ) sv $1 $2    ;;
 		enable  ) sv $1 $2    ;;
@@ -42,7 +42,7 @@ dinit() {
 		restart ) sv $1 $2    ;;
 		status  ) sv $1 $2    ;;
 		check   ) sv status $2 | grep -q 'State: STARTED' ;;
-		log     ) logfile cat $2 | pager ;;
+		log     ) logfile cat $2 | pager; ifno "clear logfile $2" || sudo rm -v $(grep logfile $svroot/dinit.d/$2 | cut -d= -f2) ;;
 		watch   ) logfile 'tail -f' $2   ;;
 		*       ) sv status $1; usage    ;;
 	esac

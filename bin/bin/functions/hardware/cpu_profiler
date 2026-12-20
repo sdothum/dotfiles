@@ -34,7 +34,7 @@ case $1 in
 	stream )
 		clear
 		threshold=${2%???}.${2#?}
-		echo "${white}Peak GHz (OSC $3)/Threads ≥${threshold%?}"
+		echo "${white} Peak GHz @osc $3/Threads ≥${threshold%??}"
 		printf "\033[2;r\033[2;1H"  # \033[2;r restrict scrolling to row 2 through bottom
 
 		trap 'printf "\033[r"' EXIT

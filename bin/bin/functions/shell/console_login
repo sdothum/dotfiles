@@ -6,11 +6,12 @@
 
 # ................................................................ Console login
 
+# NOTE: legacy console entry actions
+
 PIXELSERV=$SESSION/pixelserv
 REFRESH=$SESSION/refresh
 WMAIL=$SESSION/wmail
 BOOTWM=$SESSION/boot:wm
-SEAT=/tmp/console:width
 
 DELAY=180  # unattended wm startup if set
 
@@ -75,7 +76,6 @@ if [ $USER != root ] ;then
 		fi
 
 		# wm startup
-		stty size | cut -d' ' -f2 >$SEAT
 		# [ $DELAY ] && [ -d $SESSION ] && echo $DELAY >$BOOTWM
 	fi
 

@@ -10,10 +10,12 @@
 
 usage() { usage: "$(basename $0) 'start [@<delay>] | 2bwm | aureole | awesome | berry | bspwm | budgie | cinnamon | dwm | gnome | goomwwm | guile | herbstluftwm | i3 | kde | lxde | lxqt | mate | cirrus | notion | openbox | ratpoison | razor-qt | spectrwm | stumpwm | subtle | shell | windowchef | wmii | wmutils | worm | wtftw | xfce4 | xmonad"; rm -f $BOOTWM; exit 1; }
 
-BOOTWM=$SESSION/boot:wm  # SEE: console_login, user_login
+BOOTWM=$SESSION/boot:wm  # SEE: reboot wrapper
 WM=$HOME/.windowmanager
-SEAT=/tmp/console:width  # SEE: console_login
 DOTS=0.75                # ... draw interval
+
+SEAT=/tmp/console:width
+stty size < "/dev/$(cat /sys/class/tty/tty0/active)" | cut -d' ' -f2 >$SEAT
 
 # sh -c 'cd /usr/share/figlet; for i in *tlf ;do toilet -F gay -f $i $(cat $WM); echo $i; read prompt ;done'
 font=pagga
@@ -23,7 +25,7 @@ font=ascii12
 
 [ "${1#@}" != "$1" ] && { sleep ${1#@}; shift; }  # SEE: user_login for delayed launch
 
-export WMREBOOT=/tmp/wm:reboot  # SEE: reboot (script)
+export WMREBOOT=/tmp/wm:reboot  # SEE: reboot wrapper
 rm -f $WMREBOOT
 
 # SEE: .xinitrc

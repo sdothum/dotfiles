@@ -6,6 +6,8 @@
 
 # ................................................................ Session login
 
+# NOTE: legacy user login entry actions
+
 BOOTWM="$SESSION/boot:wm"
 
 # console login check
