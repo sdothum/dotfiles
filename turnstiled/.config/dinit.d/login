@@ -1,0 +1,5 @@
+type         = scripted
+command      = /home/shum/.config/dinit.d/scripts/login
+restart      = false
+options      = shares-console
+

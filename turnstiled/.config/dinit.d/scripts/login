@@ -1,0 +1,35 @@
+#!/usr/bin/dash
+# sdothum - 2016 (c) wtfpl
+
+# ..................................................................... On login
+
+SESSION=$HOME/.session
+BOOTWM="$SESSION/boot:wm"
+
+CONSOLE=/dev/$(cat /sys/class/tty/tty0/active)
+# wait for root to release the console to direct stdout/stderr to
+n=0
+while [ ! -w "$CONSOLE" ]; do
+    [ "$n" -ge 100 ] && exit 1
+    n=$((n + 1))
+    sleep 0.01
+done
+
+exec >"$CONSOLE" 2>&1      # write to console
+export TERM=linux          # for console colors
+
+. $HOME/bin/userpaths.sh
+
+# delayed startup of default wm for remote computers
+if [ -e "$BOOTWM" ] ;then  # SEE: console-login
+	(sleep 300; x $(cat "$BOOTWM")) &
+fi
+
+exists mpd && mpc play
+echo
+sv -u | sed -u 's/$/\r/'   # NOTE: manual replacement for above console stty -F opost onlcr
+echo
+exists remind && reminder
+echo
+
+# kak: filetype=sh

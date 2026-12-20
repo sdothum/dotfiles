@@ -1,0 +1,22 @@
+#!/usr/bin/dash
+# sdothum - 2016 (c) wtfpl
+
+# ...................................................................... On boot
+
+# HISTORY: networked RAID server config reduced for current solid state server SEE: console_login
+
+. $HOME/bin/userpaths.sh
+
+SESSION=$HOME/.session
+WMAIL=$SESSION/wmail
+SEAT=/tmp/console:width
+
+[ -d $HOME/tmp ] && find $HOME/tmp -mtime +7 -delete
+sudo rm -rf $HOME/tmp/*                                                    # include root created files
+exists syncthing && find $HOME -iname '*sync-conflict*' -exec rm -v {} \;  # purge syncthing conflicts
+
+# pre-initialize arm fuzzy searches
+nohup fcache + $HOME >/dev/null 2>&1
+[ -e $WMAIL ] && nohup wmail >/dev/null 2>&1
+
+# kak: filetype=sh
