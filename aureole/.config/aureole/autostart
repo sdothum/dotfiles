@@ -33,7 +33,8 @@ done
 recipe -d autostart:oneshot  # SEE: .xinitrc
 
 # NOTE: subtle xorg delay to avoid visual picom compositor refresh and (??) staggered window draws (nvidia driver issue?)
-xdotool search -sync -classname '.*' >/dev/null && draw panel
+# xdotool search -sync -classname '.*' windowactivate >/dev/null
+draw panel
 
 # if not booting with dinit.. (issue running as runit service)
 if void 'runit' ;then
