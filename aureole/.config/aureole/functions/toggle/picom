@@ -10,18 +10,20 @@
 
 exists picom || exit
 
+PICOM=picom/on
+
 on() {
 	if ! pstat picom ;then
 		picom --daemon --config $HOME/.config/picom/picom.conf >/tmp/picom.log 2>&1 &
 		# xscreensaver -no-splash &
 	fi
-	recipe -a picom
+	recipe -a $PICOM
 	notify low 'Compton Compositing' On
 }
 
 off() {
 	killall -KILL picom 2>/dev/null
-	recipe -d picom
+	recipe -d $PICOM
 	notify low 'Compton Compositing' Off
 }
 

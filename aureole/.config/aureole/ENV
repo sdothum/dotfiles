@@ -15,10 +15,12 @@ export AETHER=aether  # unset to restore shell DSL
 
 export WM=$(cat $HOME/.windowmanager)
 export WME=/dev/shm/$WM
+export WTMP=$WME/tmp
 export WMLOG=/tmp/$WM.log
 
 [ -d $WME ] && rm -rf $WME
 mkdir $WME
+mkdir $WTMP
 
 # ................................................................ Aureole state
 

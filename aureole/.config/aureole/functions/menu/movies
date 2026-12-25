@@ -63,7 +63,7 @@ uncatlgd() {  [ $(find $nzb -maxdepth 1 -type d | wc -l) -gt 1 ]; }
 
 # move downloads to media folder
 catalogue() {
-	for i in $(find $nzb -maxdepth 3 -regex '.*\(avi\|mkv\|mp4\)') ;do
+	for i in $(find $nzb -maxdepth 3 -regex '.*\(avi\|mkv\|mp4\|iso\)') ;do
 		mv ${i%/*} $library
 	done
 	unset movie
@@ -126,7 +126,7 @@ while : ;do
 		"$TOGGLE"    ) [ $R ] && unset R || R=r; cache ;;
 		"$USENET"    ) nzbgeek; unset movie ;;
 		"$FILE"      ) yazi WAIT $library; cache; continue ;;
-		"$CATALOGUE" ) catalogue; cache; movie=4; continue ;;  # highlight added movie
+		"$CATALOGUE" ) catalogue; cache; movie=6; continue ;;  # highlight added movie
 		*            ) movie=$(echo "$movie" | sed "s/^$SEP //"); playback ;;
 	esac
 done

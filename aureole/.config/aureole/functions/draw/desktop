@@ -136,6 +136,13 @@ map() {
 	fi
 }
 
+visible() {
+	find $GROUP -name '0x*' | cut -d/ -f7 >$WTMP/winids
+	ls -1 $HIDDEN >$WTMP/hidden
+	for i in $(ls $GROUP:deactivated) ;do find $i -name '0x*' ;done | cut -d/ -f7 >>$WTMP/hidden
+	grep -vxFf $WTMP/hidden $WTMP/winids | wc -l
+}
+
 name() {
 		name=$(xtitle | sed -r "s/^(.)/\u\1/; s/'(.*)'/\1/")  # trap unfocused error messages & discard xtitle quotes
 		# [ "$name" ] && echo "${SEP}%{B$DEFAULT_BG}%{F$ACTIVE_FG}$name%{F-}%{B-}%{F$DEFAULT_FG}"
@@ -174,6 +181,12 @@ active_window() {
 			title="${title}${SEP}$(windows $active)"
 		fi
 	fi
+
+	visible=$(visible)
+	if [ $(windows $active) -ne $visible ] ;then
+		title="${title} / $visible"
+	fi
+
 	if has_hidden ;then
 		title="${title}${SEP}%{U$DEFAULT_FG}%{+u}$(hidden)%{-u}%{U-}"
 	fi

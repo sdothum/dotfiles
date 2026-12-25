@@ -258,7 +258,7 @@ alt + super + {Left,Down,Up,Right}
 # ........................................................................ focus
 
 alt + {0,1,2,3,4,5,6,7,8,9}
-	aether group {last,1,2,3,4,5,6,7,8,9}
+	aether group focus {last,1,2,3,4,5,6,7,8,9}
 
 alt + super + {0,1,2,3,4,5,6,7,8,9}
 	aether group toggle {$(aether group),1,2,3,4,5,6,7,8,9}
@@ -282,10 +282,10 @@ alt + ctrl + super + {1,2,3,4,5,6,7,8,9}
 	aether window group {1,2,3,4,5,6,7,8,9} --teleport
 
 alt + ctrl + {comma,period}
-	aether window group $(aether group get {-1,+1})
+	aether window group $(aether group {previous,next})
 
 alt + ctrl + super + {comma,period}
-	aether window group $(aether group get {-1,+1}) --teleport
+	aether window group $(aether group {previous,next}) --teleport
 
 alt + ctrl + r
 	borealis group remove
