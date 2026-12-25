@@ -91,6 +91,13 @@ Publication requires an absolute WME path.
 Group membership and selection mirror, with $GROUP:focus and
 $GROUP:deactivated companion trees. Snapshot reconciliation owns group
 membership and focus records.
+Fresh managed snapshots remove public deactivation markers for empty groups or
+completed native activation published by CIRRUS_ACTIVE_GROUPS. A visible member
+reactivates its native group and restores group-suppressed siblings while
+preserving individually hidden members. Mapping alone never clears a marker.
+Activity reconciliation and controller group operations serialize on the GROUP
+directory; stored snapshot retries cannot remove newer deactivation markers.
+All managed clients follow the same native group activity semantics.
 .TP
 .B $WINFO/WINID
 Geometry history and identity state. DestroyNotify and startup/reconnection

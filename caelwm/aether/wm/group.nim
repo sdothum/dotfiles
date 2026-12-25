@@ -11,6 +11,7 @@ import constants
 import window_query as window
 import daemon_client
 import group_id
+import group_activity
 
 # Group IDs are raw WM IDs.  Slot 0 is reserved VOID; names are presentation.
 const GroupNames* = [
@@ -264,10 +265,37 @@ proc reconcileCurrentGroup(group, currentGroup: int) =
   discard group
 
 
+# Activates a validated public group before clearing only its deactivation marker.
+# Keep the companion root even when the final marker is removed; recover it if absent.
+
+proc activateLocked(group: int) =
+  ipc.activateGroup(group)
+  let deactivatedRoot = getEnv("GROUP") & ":deactivated"
+  createDir(deactivatedRoot)
+  removeDir(deactivatedRoot / $group)
+
+
+# Activates a public group while excluding older activity observations.
+
+proc activate(group: int) =
+  let descriptor = lockGroupActivity()
+  defer: unlockGroupActivity(descriptor)
+  activateLocked(group)
+
+
+# Records acknowledged deactivation of a group known to contain managed members.
+# Callers hold exclusion and establish population from their fresh native snapshot.
+
+proc deactivateLocked(group: int) =
+  ipc.deactivateGroup(group)
+  createDir((getEnv("GROUP") & ":deactivated") / $group)
+
+
 # Validates remembered focus against live group membership and optional identity metadata.
 # Invalid saved identities are removed; legacy XID-only entries are upgraded when possible.
 
-proc validRememberedWinid(group: PublicGroupId): Option[string] =
+proc validRememberedWinid(group: PublicGroupId,
+    observed = none(window.WmSnapshot)): Option[string] =
   let groupRoot = (getEnv("GROUP") & ":focus") / $group.intValue
   let remembered = singleChildName(groupRoot)
   if remembered.isNone:
@@ -283,7 +311,9 @@ proc validRememberedWinid(group: PublicGroupId): Option[string] =
     return none(string)
 
   var snapshot: window.WmSnapshot
-  if not window.tryWmSnapshot(snapshot):
+  if observed.isSome:
+    snapshot = observed.get
+  elif not window.tryWmSnapshot(snapshot):
     return none(string)
   for client in snapshot.clients:
     if client.winid != winid or client.group != uint32(group.intValue):
@@ -302,6 +332,51 @@ proc validRememberedWinid(group: PublicGroupId): Option[string] =
       except CatchableError:
         discard
     return some(winid)
+  none(string)
+
+
+# Selects physical topmost group membership only when all eligible identities have root order.
+# Aureole manages client XIDs as root children; decorations and IPC windows are unrelated.
+# A second snapshot rejects changes to eligible membership or identity during QueryTree.
+
+proc fallbackWinid(group: PublicGroupId, snapshot: window.WmSnapshot): Option[string] =
+  var eligible = initTable[uint32, window.WmClientState]()
+  for client in snapshot.clients:
+    if client.group == uint32(group.intValue):
+      if client.winid == "0x00000000":
+        return none(string)
+      eligible[ipc.windowId(client.winid).uint32] = client
+  if eligible.len == 0:
+    return none(string)
+  var children: seq[uint32]
+  if not ipc.tryRootChildren(children):
+    return none(string)
+  var present = initCountTable[uint32]()
+  for xid in children:
+    present.inc(xid)
+  for xid in eligible.keys:
+    if present[xid] != 1:
+      return none(string)
+  for index in countdown(children.high, 0):
+    if not eligible.hasKey(children[index]):
+      continue
+    let selected = eligible[children[index]]
+    var confirmed: window.WmSnapshot
+    if not window.tryWmSnapshot(confirmed):
+      return none(string)
+    var confirmedCount = 0
+    for client in confirmed.clients:
+      if client.group != uint32(group.intValue):
+        continue
+      if client.winid == "0x00000000":
+        return none(string)
+      let xid = ipc.windowId(client.winid).uint32
+      if not eligible.hasKey(xid) or client.token != eligible[xid].token:
+        return none(string)
+      inc confirmedCount
+    if confirmedCount == eligible.len:
+      return some(selected.winid)
+    return none(string)
   none(string)
 
 #
@@ -460,7 +535,7 @@ proc close*(args: seq[string]) =
   removeDir(root & ":deactivated" / $groupNo)
 
 
-# Deactivates other public groups, activates the selected group and restores valid remembered focus.
+# Deactivates other populated public groups and restores the selected group's remembered focus.
 
 proc desktop*(args: seq[string]) =
   requireArgs("group desktop", args, 1)
@@ -474,21 +549,25 @@ proc desktop*(args: seq[string]) =
   )
 
   let parsedGroup = a.group.get
-  if parsedGroup <= 0 or parsedGroup >= count():
+  let groupCount = count()
+  if parsedGroup <= 0 or parsedGroup >= groupCount:
     raiseZephyrError("group desktop: invalid group id " & $parsedGroup)
-  let group = publicGroupId(parsedGroup, count(), "group desktop")
+  let group = publicGroupId(parsedGroup, groupCount, "group desktop")
   let groupNo = group.intValue
 
-  let root = getEnv("GROUP")
-  for g in 1 ..< count():
+  let descriptor = lockGroupActivity()
+  defer: unlockGroupActivity(descriptor)
+  let snapshot = window.wmSnapshot()
+  for g in 1 ..< groupCount:
     if g != groupNo:
-      ipc.deactivateGroup(g)
+      if snapshot.hasGroupClients(uint32(g)):
+        deactivateLocked(g)
+      else:
+        removeDir((getEnv("GROUP") & ":deactivated") / $g)
 
-  removeDir(root & ":deactivated")
+  activateLocked(groupNo)
 
-  ipc.activateGroup(groupNo)
-
-  let winid = validRememberedWinid(group)
+  let winid = validRememberedWinid(group, some(snapshot))
 
   if winid.isSome:
     ipc.focus(ipc.windowId(winid.get)).require()
@@ -513,7 +592,7 @@ proc focus*(args: seq[string]) =
   focus(publicGroupId(groupNo, count(), "group focus"))
 
 
-# Activates the selected group and restores valid remembered focus.
+# Activates the selected group and prefers remembered focus, then physical topmost membership.
 # Selecting the live current group instead records its focused client as a member.
 
 proc focus*(group: PublicGroupId) =
@@ -525,17 +604,16 @@ proc focus*(group: PublicGroupId) =
     add(group)
     return
 
-  let root = getEnv("GROUP")
-
   setCurrentGroup(groupNo, currentGroup)
 
-  ipc.activateGroup(groupNo)
+  activate(groupNo)
 
-  removeDir(
-    (root & ":deactivated") / $groupNo
-  )
-
-  let winid = validRememberedWinid(group)
+  var snapshot: window.WmSnapshot
+  if not window.tryWmSnapshot(snapshot):
+    return
+  var winid = validRememberedWinid(group, some(snapshot))
+  if winid.isNone:
+    winid = fallbackWinid(group, snapshot)
   if winid.isSome:
     ipc.focus(ipc.windowId(winid.get)).require()
 
@@ -593,24 +671,21 @@ proc last*(args: seq[string]) =
       raiseZephyrError("group last: invalid saved group id " & group.get)
 
 
-# Activates every public group, clears deactivation state and restores the prior nonempty focus.
+# Activates every public group, clears its marker and restores the prior nonempty focus.
 
 proc restore*(args: seq[string]) =
   requireNoArgs("group restore", args)
 
   let winid = window.focusedWinid()
-  let root = getEnv("GROUP")
 
   for g in 1 ..< count():
-    ipc.activateGroup(g)
-
-  removeDir(root & ":deactivated")
+    activate(g)
 
   if winid != "":
     ipc.focus(ipc.windowId(winid)).require()
 
 
-# Reactivates a marked group or deactivates a nonempty recorded group and updates its marker.
+# Toggles a populated group's activation; empty groups retain no deactivation marker.
 
 proc toggle*(args: seq[string]) =
   requireArgs("group toggle", args, 1)
@@ -630,26 +705,20 @@ proc toggle*(args: seq[string]) =
   let groupNo = group.intValue
 
   let root = getEnv("GROUP")
-
-  for kind, path in walkDir(root & ":deactivated"):
-    if kind == pcDir:
-      if $groupNo == lastPathPart(path):
-
-        for kind, path in walkDir(root / $groupNo):
-          if kind == pcDir:
-            removeDir(getEnv("HIDDEN") / lastPathPart(path))
-
-        focus(group)
-        return
-
-  let winid = singleChildName(root / $groupNo)
-
-  if winid.isNone:
-    return
-
-  ipc.deactivateGroup(groupNo)
-
-  createDir(root & ":deactivated" / $groupNo)
+  block:
+    let descriptor = lockGroupActivity()
+    defer: unlockGroupActivity(descriptor)
+    let snapshot = window.wmSnapshot()
+    if not snapshot.hasGroupClients(uint32(groupNo)):
+      removeDir((root & ":deactivated") / $groupNo)
+      return
+    if not dirExists((root & ":deactivated") / $groupNo):
+      deactivateLocked(groupNo)
+      return
+    for client in snapshot.clients:
+      if client.group == uint32(groupNo):
+        removeDir(getEnv("HIDDEN") / client.winid)
+  focus(group)
 
 #
 # Native Nim convenience overloads

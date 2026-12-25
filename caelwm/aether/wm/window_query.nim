@@ -108,6 +108,14 @@ type WmSnapshot* = object
 
 const NullGroup* = high(uint32)
 
+
+# Tests authoritative managed membership, including individually hidden clients.
+
+proc hasGroupClients*(snapshot: WmSnapshot, group: uint32): bool =
+  for client in snapshot.clients:
+    if client.group == group:
+      return true
+
 type StackGeometryEntry* = object
   winid*: string
   geometry*: Geometry

@@ -109,13 +109,19 @@ records\.
 \fBgroup current\fR: Print the current WM group from the daemon cache\.
 .
 .IP "\(bu" 4
-\fBgroup desktop GROUP\fR: Deactivate other public groups, activate the
+\fBgroup desktop GROUP\fR: Deactivate other populated public groups, activate the
 requested group, and focus its remembered window if still valid\.
+Population includes individually hidden managed members. Empty groups retain
+no deactivation marker\.
 .
 .IP "\(bu" 4
 \fBgroup focus GROUP\fR: Activate the requested group and focus its valid
-remembered window. If already current, record the focused window in that
-group\.
+remembered window, otherwise the physical topmost managed member of that group.
+Fallback uses fresh native membership and X11 root stacking order, including
+unmapped managed clients. Empty groups, unavailable observations, or inconsistent
+membership/identity/order submit no window focus and retain normal return behavior.
+If already current, record the focused window in that group\.
+Window focus success reports submission, not confirmed final X input focus\.
 .
 .IP "\(bu" 4
 \fBgroup id NAME\fR: Print a built-in group-name ID. Names are case-sensitive:
@@ -141,6 +147,8 @@ and preserve the focused window\.
 .IP "\(bu" 4
 \fBgroup toggle GROUP\fR: Deactivate a populated group, or reactivate one
 recorded as deactivated and focus its remembered window\.
+Population comes from native managed membership, including hidden members;
+an empty group only loses any obsolete deactivation marker\.
 .
 .P
 Public action group IDs are one\-based and less than \fBgroup count\fR; 0 is
@@ -423,6 +431,7 @@ halloy, kak, krita, luakit, manpage, mpv, music, nicotine, oculante,
 palette, pavucontrol, pcmanfm, qutebrowser, qutebrowser-whoops,
 rapidraw, rawtherapee, surf, term, tmux, wiki, xftp, yazi, yazi-root,
 youtube and zathura. Names are case-sensitive; rules are compiled in.
+Tmux-class windows follow ordinary group assignment and activity semantics.
 .SS "STATE"
 .
 .IP "\(bu" 4

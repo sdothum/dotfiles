@@ -103,6 +103,7 @@ type
     previousLayerExplicit*, restoreLayerOnFailure*, ignoreFailure*,
         ignoreBadValue*: bool
     activationRaise*: bool
+    groupVisibility*: bool
     pointerAllowMode*: PointerAllowMode
     pointerTime*: uint32
     pointerModifier*: uint16
@@ -505,6 +506,10 @@ proc focusEffects(state: var WmState; id: ClientId;
   let client = found.get
   let previous = state.focusedClient
   state.setFocused(id)
+  if not client.mapped:
+    var pending = client
+    pending.mapRequested = true
+    discard state.replaceClient(pending)
   if client.decoration.isSome:
     result.add(effect(weMapDecoration, client.window, client.decoration.get))
   result.add(effect(weMapClient, client.window))
@@ -525,6 +530,39 @@ proc focusEffects(state: var WmState; id: ClientId;
   if raiseClient:
     result.add(effect(weRaiseClient, client.window,
         decoration = if client.decoration.isSome: client.decoration.get else: WindowId(0)))
+
+
+# Restores an inactive group's members through the established ordered mapping effects.
+# Visibility-driven activation restores only group suppression, preserving individual hides.
+# Pending flags suppress sibling autofocus and make repeated confirmations idempotent.
+
+proc activateGroupEffects(state: var WmState; group: RawGroup;
+    suppressedOnly = false; force = false): seq[WmEffect] =
+  if group == NullGroup or group.raw >= state.groupCount: return
+  if state.groupIsActive(group) and not force and not state.groupNeedsMapRetry(group):
+    return
+  # Eligibility only borrows state. Restoration keeps an owning, ordered snapshot:
+  # replaceClient mutates the table, so a borrowed table traversal cannot span it.
+  let members = state.groupClients(group)
+  if members.len == 0: return
+  for client in members:
+    if (not client.mapped or client.groupUnmapPending) and
+        (not suppressedOnly or client.groupSuppressed):
+      var pending = client
+      pending.groupSuppressed = true
+      pending.groupMapPending = true
+      pending.mapRequested = true
+      discard state.replaceClient(pending)
+      result.add(state.ewmhRestackEffect(client.window))
+      if client.decoration.isSome:
+        result.add(effect(weMapDecoration, client.window, client.decoration.get))
+      result.add(state.ewmhRestackEffect(client.window))
+      var mapping = effect(weMapClient, client.window)
+      mapping.groupVisibility = true
+      result.add(mapping)
+  state.setGroupActive(group, true)
+  state.lastGroup = group
+  result.add(groupEffect(state, WindowId(0)))
 
 
 # Finds a mapped client in focus history, skipping its first entry when alternatives exist.
@@ -739,6 +777,9 @@ proc transition*(state: var WmState; epoch: ProcessEpoch;
       result.client = current
       result.hasClient = true
       if current.runtimeManaged:
+        var pending = current
+        pending.mapRequested = true
+        discard state.replaceClient(pending)
         result.effects.add(effect(weMapClient, input.window))
         if current.decoration.isSome:
           result.effects.add(effect(weMapDecoration, input.window, current.decoration.get))
@@ -811,10 +852,16 @@ proc transition*(state: var WmState; epoch: ProcessEpoch;
       result.effects.add(WmEffect(kind: wePublishLayerState, window: managed.window,
           layer: managed.layer))
   of wiMapConfirmed:
+    let before = state.lookup(input.window)
     let confirmed = state.confirmMap(input.window)
     if confirmed.known:
       result.client = state.lookup(input.window).get
       result.hasClient = true
+      if not result.client.groupUnmapPending:
+        result.effects.add(state.activateGroupEffects(result.client.group,
+            suppressedOnly = true))
+      if before.isSome and before.get.groupSuppressed:
+        result.effects.add(groupEffect(state, input.window))
       if confirmed.autofocus:
         result.effects.add(state.focusEffects(result.client.id, true))
       result.effects.add(statusEffect(result.client))
@@ -866,9 +913,6 @@ proc transition*(state: var WmState; epoch: ProcessEpoch;
       result.hasClient = true
       result.removed = state.removeIdentity(input.window)
       if result.removed:
-        if result.client.group != NullGroup and result.client.group.raw < state.groupCount:
-          state.setGroupActive(result.client.group,
-              state.hasGroupClients(result.client.group))
         if result.client.decoration.isSome:
           result.effects.add(effect(weDestroyDecoration, input.window, result.client.decoration.get))
         result.effects.add(WmEffect(kind: wePublishInvalidation))
@@ -1007,36 +1051,25 @@ proc transition*(state: var WmState; epoch: ProcessEpoch;
                  else: state.lookup(input.window)
     if target.isSome:
       let targetId = target.get.id
-      let oldGroup = target.get.group
       let group = if input.kind == wiRemoveGroup: NullGroup else: input.group
       if state.setClientGroup(targetId, group):
-        if oldGroup != NullGroup and oldGroup.raw < state.groupCount:
-          state.setGroupActive(oldGroup, state.hasGroupClients(oldGroup))
         result.client = state.lookup(targetId).get
         result.hasClient = true
+        if result.client.mapped and not result.client.groupUnmapPending:
+          result.effects.add(state.activateGroupEffects(group, suppressedOnly = true))
         result.effects.add(effect(wePublishDesktop, result.client.window, group = group))
         result.effects.add(statusEffect(result.client))
         result.effects.add(groupEffect(state, result.client.window))
         if state.focusedId.isSome and state.focusedId.get == targetId:
           result.effects.add(effect(wePublishCurrentDesktop, result.client.window, group = group))
   of wiActivateGroup:
-    if input.group.raw < state.groupCount and
-        (input.forceActivation or not state.groupIsActive(input.group)):
-      let members = state.groupClients(input.group)
-      if members.len > 0:
-        for client in members:
-          if not client.mapped:
-            state.setGroupMapPending(client.window, true)
-            result.effects.add(state.ewmhRestackEffect(client.window))
-            if client.decoration.isSome:
-              result.effects.add(effect(weMapDecoration, client.window, client.decoration.get))
-            result.effects.add(state.ewmhRestackEffect(client.window))
-            result.effects.add(effect(weMapClient, client.window))
-        state.setGroupActive(input.group, true)
-        state.lastGroup = input.group
-        result.effects.add(groupEffect(state, WindowId(0)))
+    result.effects.add(state.activateGroupEffects(input.group, force = input.forceActivation))
   of wiDeactivateGroup:
-    if input.group.raw < state.groupCount and state.groupIsActive(input.group):
+    let members = state.groupClients(input.group)
+    let pendingVisibility = members.anyIt(not it.groupUnmapPending and
+        (it.mapped or it.mapRequested or it.groupMapPending))
+    if input.group.raw < state.groupCount and
+        (state.groupIsActive(input.group) or pendingVisibility):
       let focused = state.focusedClient
       if focused.isSome and focused.get.group == input.group:
         if focused.get.mapped and not focused.get.maxed and focused.get.decoration.isSome:
@@ -1046,12 +1079,18 @@ proc transition*(state: var WmState; epoch: ProcessEpoch;
         result.effects.add(effect(wePublishActiveWindow, WindowId(0)))
         result.effects.add(effect(wePublishCurrentDesktop, WindowId(0), group = NullGroup))
         result.effects.add(WmEffect(kind: wePublishInvalidation))
-      for client in state.groupClients(input.group):
-        if client.mapped:
-          state.setGroupUnmapPending(client.window, true)
+      for client in members:
+        if client.mapped or client.groupMapPending or client.mapRequested:
+          var suppressed = client
+          suppressed.groupSuppressed = not client.hideRequested
+          suppressed.groupMapPending = false
+          suppressed.groupUnmapPending = true
+          discard state.replaceClient(suppressed)
           if client.decoration.isSome:
             result.effects.add(effect(weUnmapDecoration, client.window, client.decoration.get))
-          result.effects.add(effect(weUnmapClient, client.window))
+          var unmapping = effect(weUnmapClient, client.window)
+          unmapping.groupVisibility = true
+          result.effects.add(unmapping)
       state.setGroupActive(input.group, false)
       result.effects.add(groupEffect(state, WindowId(0)))
   of wiSetLastWindowFocus:
@@ -1997,6 +2036,10 @@ proc applyPrivateCommand*(state: var WmState; epoch: ProcessEpoch;
       result.reply.payload = "ERROR window is already hidden"
       return
     result.disposition = pcdSemanticAccepted
+    var hidden = target.get
+    hidden.hideRequested = true
+    hidden.groupSuppressed = false
+    discard state.replaceClient(hidden)
     if target.get.decoration.isSome:
       result.transition.effects.add(effect(weUnmapDecoration,
           target.get.window, target.get.decoration.get))

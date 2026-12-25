@@ -16,6 +16,7 @@ import display
 import group as groups
 import screen
 import state
+import window_lifecycle
 import types
 
 import window_query as query
@@ -827,6 +828,33 @@ proc group*(chain: WindowChain, group: PublicGroupId): WindowChain =
   chain
 
 
+# Resolves the legacy group and class metadata for an explicitly hidden window.
+
+proc hiddenStateEntry(winid: string): string =
+  var group = -1
+  let groupRoot = getEnv("GROUP")
+
+  for g in 1 ..< groups.count():
+    if dirExists(groupRoot / $g / winid):
+      group = g
+      break
+
+  if group < 0:
+    group = groups.currentLiveId()
+
+  let targetClassname = query.classname(winid)
+
+  $group & ":" & targetClassname
+
+
+# Publishes explicit hidden state only after the native hide request is acknowledged.
+
+proc recordHiddenState(winid, entry: string) =
+  let hiddenPath = getEnv("HIDDEN") / winid
+  removeDir(hiddenPath)
+  createDir(hiddenPath / entry)
+
+
 # Records hidden state after acknowledged hiding of an explicit or focused window, then focuses last.
 
 proc hide*(args: seq[string]) =
@@ -846,24 +874,9 @@ proc hide*(args: seq[string]) =
   if a.winid == "":
     return
 
-  var group = -1
-  let groupRoot = getEnv("GROUP")
-
-  for g in 1 ..< groups.count():
-    if dirExists(groupRoot / $g / a.winid):
-      group = g
-      break
-
-  if group < 0:
-    group = groups.currentLiveId()
-
-  let targetClassname = query.classname(a.winid)
-
+  let entry = hiddenStateEntry(a.winid)
   ipc.hide(ipc.windowId(a.winid)).require()
-
-  let hiddenPath = getEnv("HIDDEN") / a.winid
-  removeDir(hiddenPath)
-  createDir(hiddenPath / $group & ":" & targetClassname)
+  recordHiddenState(a.winid, entry)
 
   focus("--last")
 
@@ -1917,7 +1930,8 @@ proc tile*(side: string) =
   tile(@[side])
 
 
-# Attempts to hide every matching client, submitting focus instead when that hide reply fails.
+# Toggles matching clients through native hide/focus and records only explicit hiding.
+# Focus acknowledges submission only; mapped-state confirmation or lifecycle service clears HIDDEN.
 # An empty class or title result exits with status 1.
 
 proc toggle*(args: seq[string]) =
@@ -1945,8 +1959,18 @@ proc toggle*(args: seq[string]) =
     let retcode =
       ipc.hide(ipc.windowId(winid)).status
 
-    if retcode != 0:
+    if retcode == 0:
+      recordHiddenState(winid, hiddenStateEntry(winid))
+    else:
       ipc.focus(ipc.windowId(winid)).require()
+      # A failed hide can also mean an invalid target or transport failure.
+      # Never infer visibility from that failure or from focus submission alone.
+      var snapshot: query.WmSnapshot
+      if query.tryWmSnapshot(snapshot):
+        for client in snapshot.clients:
+          if client.winid == winid and client.mapped:
+            discard clearHiddenState(winid)
+            break
 
 #
 # Dispatch

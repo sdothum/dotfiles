@@ -46,6 +46,8 @@ type
 proc hash(id: WindowId): Hash {.borrow.}
 proc hash(id: ClientId): Hash {.borrow.}
 
+proc hasGroupClients*(state: WmState; group: RawGroup): bool
+
 
 # Creates empty identity and focus state with the established configuration defaults.
 # Generation zero is reserved and rejected.
@@ -95,14 +97,37 @@ proc setGroupActive*(state: var WmState; group: RawGroup; active: bool) =
     state.sparseActiveGroups.del(group.raw)
 
 
-# Returns active dense groups followed by sorted sparse group IDs.
+# Reports completed activation only after every group-suppressed member confirms mapping.
+# Internal activity still records intent so a newer deactivation can cancel pending maps.
+
+proc groupActivationComplete*(state: WmState; group: RawGroup): bool =
+  if not state.groupIsActive(group): return false
+  for client in state.identities.values:
+    if client.group == group and client.groupSuppressed and
+        (not client.mapped or client.groupUnmapPending):
+      return false
+  true
+
+
+# Detects failed group maps without owning member records or mutating identity state.
+
+proc groupNeedsMapRetry*(state: WmState; group: RawGroup): bool =
+  for client in state.identities.values:
+    if client.group == group and client.groupSuppressed and
+        not client.mapped and not client.groupMapPending:
+      return true
+
+
+# Returns settled active dense groups followed by sorted sparse group IDs.
 
 proc activeGroupIds*(state: WmState): seq[RawGroup] =
   for index, active in state.activeGroups:
-    if active: result.add(RawGroup(index))
+    if active and state.groupActivationComplete(RawGroup(index)):
+      result.add(RawGroup(index))
   var sparse: seq[uint32]
   for group, active in state.sparseActiveGroups:
-    if active and group < state.groupCount: sparse.add(group)
+    if active and group < state.groupCount and
+        state.groupActivationComplete(RawGroup(group)): sparse.add(group)
   sparse.sort()
   for group in sparse: result.add(RawGroup(group))
 
@@ -204,6 +229,7 @@ proc addAdoptedClient*(state: var WmState; epoch: ProcessEpoch;
     result.state = state.identities[state.byWindow[window]]
     result.created = false
     return
+  let populated = state.hasGroupClients(group)
   let client = state.allocateIdentity(epoch, window, mapped, group, wmState,
       hints = hints)
   state.identities[client.id] = client
@@ -212,7 +238,7 @@ proc addAdoptedClient*(state: var WmState; epoch: ProcessEpoch;
   # so this produces its resulting newest/topmost-first managed list.
   state.managedOrder.insert(client.id, 0)
   state.focusOrder.insert(client.id, 0)
-  if group != NullGroup and group.raw < state.groupCount:
+  if group != NullGroup and group.raw < state.groupCount and not populated:
     state.setGroupActive(group, true)
   state.identities[client.id].geometry = Geometry(x: int32(x), y: int32(y),
       width: uint32(width), height: uint32(height))
@@ -234,14 +260,16 @@ proc addRuntimeClient*(state: var WmState; epoch: ProcessEpoch;
     result.state = state.identities[state.byWindow[window]]
     result.created = false
     return
+  let populated = state.hasGroupClients(group)
   var client = state.allocateIdentity(epoch, window, false, group,
       wsvAbsent, true, some(decoration), x, y, width, height, hints)
   client.setByUser = setByUser
+  client.mapRequested = true
   state.identities[client.id] = client
   state.byWindow[window] = client.id
   state.managedOrder.insert(client.id, 0)
   state.focusOrder.insert(client.id, 0)
-  if group != NullGroup and group.raw < state.groupCount:
+  if group != NullGroup and group.raw < state.groupCount and not populated:
     state.setGroupActive(group, true)
   result.state = client
   result.created = true
@@ -266,11 +294,12 @@ proc confirmMapped*(state: var WmState; window: WindowId; mapped: bool): bool =
   true
 
 
-# Removes window, managed and focus indexes, clearing focus and current group when needed.
+# Removes identity indexes and clears activity when the final managed group member leaves.
 
 proc removeIdentity*(state: var WmState; window: WindowId): bool =
   if not state.byWindow.hasKey(window): return false
   let id = state.byWindow[window]
+  let group = state.identities[id].group
   state.byWindow.del(window)
   state.identities.del(id)
   let index = state.managedOrder.find(id)
@@ -280,6 +309,8 @@ proc removeIdentity*(state: var WmState; window: WindowId): bool =
   if state.focused.isSome and state.focused.get == id:
     state.focused = none(ClientId)
     state.currentGroup = NullGroup
+  if group != NullGroup and not state.hasGroupClients(group):
+    state.setGroupActive(group, false)
   true
 
 
@@ -357,14 +388,22 @@ proc clearFocused*(state: var WmState) =
   state.currentGroup = NullGroup
 
 
-# Assigns a valid group, activates it and synchronizes the focused client's current group.
+# Assigns membership without consuming the lifecycle's destination activation transition.
+# Empty sources lose native activity; populated destinations retain their activity.
+# First population starts active, independently of whether its member is mapped yet.
 
 proc setClientGroup*(state: var WmState; id: ClientId; group: RawGroup): bool =
   if not state.identities.hasKey(id): return false
   if group != NullGroup and group.raw >= state.groupCount: return false
+  let previous = state.identities[id].group
+  let populated = state.hasGroupClients(group)
   state.identities[id].group = group
-  if group != NullGroup and group.raw < state.groupCount:
+  if previous != group:
+    state.identities[id].groupSuppressed = false
+  if group != NullGroup and group.raw < state.groupCount and not populated:
     state.setGroupActive(group, true)
+  if previous != NullGroup and previous != group and not state.hasGroupClients(previous):
+    state.setGroupActive(previous, false)
   if state.focused.isSome and state.focused.get == id:
     state.currentGroup = group
   true
@@ -406,6 +445,7 @@ proc reconcileFailedClientMap*(state: var WmState; window: WindowId;
       client.token.epoch.lo != token.epoch.lo or
       client.token.generation != token.generation: return
   state.setGroupMapPending(window, false)
+  state.identities[client.id].mapRequested = false
 
 
 # Updates the pending group-unmap flag only when the window is known.
@@ -431,16 +471,20 @@ proc completeStartupClient*(state: var WmState; window, decoration: WindowId;
   some(state.identities[id])
 
 
-# Confirms mapping and consumes the group-map flag to determine autofocus eligibility.
+# Confirms mapping without consuming group activation; stale pre-deactivation maps stay suppressed.
 
 proc confirmMap*(state: var WmState; window: WindowId):
     tuple[known: bool, autofocus: bool, wasMapped: bool] =
   if not state.byWindow.hasKey(window): return
   let id = state.byWindow[window]
   result.known = true
-  result.autofocus = not state.identities[id].groupMapPending
+  result.autofocus = not state.identities[id].groupMapPending and
+      not state.identities[id].groupUnmapPending
   result.wasMapped = state.identities[id].mapped
   state.identities[id].mapped = true
+  state.identities[id].mapRequested = false
+  if not state.identities[id].groupUnmapPending:
+    state.identities[id].groupSuppressed = false
   state.identities[id].groupMapPending = false
 
 
@@ -456,6 +500,7 @@ proc confirmUnmap*(state: var WmState; window: WindowId):
   result.wasMapped = state.identities[id].mapped
   state.identities[id].mapped = false
   state.identities[id].groupUnmapPending = false
+  state.identities[id].hideRequested = false
 
 
 # A presence query needs neither an owning sequence nor every matching record.

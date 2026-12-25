@@ -76,6 +76,11 @@ type
     runtimeManaged*: bool
     groupMapPending*: bool
     groupUnmapPending*: bool
+    # Retains group suppression across UnmapNotify until restoration is confirmed.
+    groupSuppressed*: bool
+    # Tracks submitted individual hide/map intent until server notification or map failure.
+    hideRequested*: bool
+    mapRequested*: bool
     geometry*: Geometry
     origGeometry*: Geometry
     resizeHints*: ResizeHints

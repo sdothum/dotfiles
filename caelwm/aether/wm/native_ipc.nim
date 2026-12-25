@@ -39,6 +39,19 @@ proc connected(): bool =
   transport.isOpen() or transport.open()
 
 
+# Obtains fresh physical root order on the same connection used for native WM requests.
+
+proc tryRootChildren*(children: var seq[uint32]): bool =
+  children.setLen(0)
+  connected() and transport.tryRootChildren(children)
+
+
+# Reads the WM's existing native active-group publication on the reusable connection.
+
+proc tryActiveGroups*(groups: var seq[uint32]): bool =
+  connected() and transport.tryActiveGroups(groups)
+
+
 # Parses a nonzero 0x-prefixed hexadecimal uint32 XID and rejects malformed identifiers.
 
 proc windowId*(value: string): WindowId =

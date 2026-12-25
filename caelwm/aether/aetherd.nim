@@ -15,6 +15,7 @@ import wm/panel_notification
 import wm/daemon_snapshot
 import wm/x11_snapshot
 import wm/daemon_ipc
+import wm/group_activity
 
 import policy/rules
 import policy/types as policyTypes
@@ -51,6 +52,15 @@ proc refresh(
   notifyBootstrap = false,
   timeoutMs = 2000
 ): bool =
+  var activityDescriptor: cint = -1
+  try:
+    activityDescriptor = lockGroupActivity()
+  except CatchableError as error:
+    stderr.writeLine("RECONCILE_FAILED " & error.msg)
+    return false
+  defer:
+    if activityDescriptor >= 0:
+      unlockGroupActivity(activityDescriptor)
   let validatingReadiness = ipc.hasReadinessWaiters()
   var identity: WmIdentity
   if validatingReadiness and not query.tryWmIdentity(identity):
@@ -106,11 +116,18 @@ proc refresh(
   event.watchClients(watched)
   if not publishWmSnapshot(serialized):
     stderr.writeLine("SNAPSHOT_PUBLISH_FAILED")
-  if not reconcileSnapshot(current):
+  var activeGroups = none(seq[uint32])
+  if needsActivityObservation(current):
+    var groups: seq[uint32]
+    if query.tryActiveGroups(groups):
+      activeGroups = some(groups)
+  if not reconcileSnapshot(current, freshActivity = true, activeGroups = activeGroups):
     stderr.writeLine("RECONCILE_FAILED")
     pendingReconcile = some(current)
   else:
     pendingReconcile = none(WmSnapshot)
+  unlockGroupActivity(activityDescriptor)
+  activityDescriptor = -1
   if not havePrevious:
     echo baseline(current)
     if notifyBootstrap:

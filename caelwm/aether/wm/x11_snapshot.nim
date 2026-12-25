@@ -12,6 +12,19 @@ type
   XcbWindow = uint32
   XcbAtom = uint32
 
+  XcbQueryTreeCookie {.importc: "xcb_query_tree_cookie_t", header: "xcb/xproto.h", bycopy.} = object
+    sequence: cuint
+
+  XcbQueryTreeReply {.importc: "xcb_query_tree_reply_t", header: "xcb/xproto.h", bycopy.} = object
+    responseType: uint8
+    pad0: uint8
+    sequence: uint16
+    length: uint32
+    root: XcbWindow
+    parent: XcbWindow
+    childrenLen {.importc: "children_len".}: uint16
+    pad1: array[14, uint8]
+
   XcbScreen = object
     root: XcbWindow
 
@@ -88,6 +101,7 @@ const
   XcbCopyFromParent = 0'u8
   XcbInputOnly = 2'u8
   XcbAtomString = 31'u32
+  XcbAtomInteger = 19'u32
   XcbPropertyNotify = 28'u8
   XcbPropertyChangeMask = 1'u32 shl 22
   XcbCwEventMask = 1'u32 shl 11
@@ -164,6 +178,17 @@ proc xcb_change_property_checked(connection: ptr XcbConnection, mode: uint8,
 
 proc c_free(value: pointer) {.importc: "free", cdecl, header: "stdlib.h".}
 
+proc xcb_query_tree(connection: ptr XcbConnection,
+    window: XcbWindow): XcbQueryTreeCookie
+  {.importc, cdecl, header: "xcb/xproto.h".}
+proc xcb_query_tree_reply(connection: ptr XcbConnection,
+    cookie: XcbQueryTreeCookie, error: ptr ptr XcbGenericError): ptr XcbQueryTreeReply
+  {.importc, cdecl, header: "xcb/xproto.h".}
+proc xcb_query_tree_children(reply: ptr XcbQueryTreeReply): ptr XcbWindow
+  {.importc, cdecl, header: "xcb/xproto.h".}
+proc xcb_query_tree_children_length(reply: ptr XcbQueryTreeReply): cint
+  {.importc, cdecl, header: "xcb/xproto.h".}
+
 type X11SnapshotQuery* = object
   connection: pointer
   root: XcbWindow
@@ -182,6 +207,39 @@ type X11SnapshotQuery* = object
 proc isOpen*(query: X11SnapshotQuery): bool =
   query.connection != nil and
     xcb_connection_has_error(cast[ptr XcbConnection](query.connection)) == 0
+
+
+# Copies fresh root children in XCB's bottom-to-top order, including unmapped children.
+# The children pointer borrows reply storage; only the copied sequence escapes this call.
+
+proc tryRootChildren*(query: var X11SnapshotQuery,
+    children: var seq[uint32]): bool =
+  children.setLen(0)
+  query.lastFailure = ""
+  if not query.isOpen():
+    query.lastFailure = "CONNECT"
+    return false
+  let connection = cast[ptr XcbConnection](query.connection)
+  var error: ptr XcbGenericError
+  let reply = xcb_query_tree_reply(connection,
+      xcb_query_tree(connection, query.root), addr error)
+  defer:
+    if error != nil: c_free(error)
+    if reply != nil: c_free(reply)
+  if error != nil or reply == nil:
+    query.lastFailure = "ROOT_QUERY_TREE"
+    return false
+  if reply.root != query.root or reply.parent != 0:
+    query.lastFailure = "ROOT_QUERY_TREE_MISMATCH"
+    return false
+  let count = xcb_query_tree_children_length(reply)
+  let data = cast[ptr UncheckedArray[uint32]](xcb_query_tree_children(reply))
+  if count < 0 or (count > 0 and data == nil):
+    query.lastFailure = "ROOT_QUERY_TREE_CHILDREN"
+    return false
+  for index in 0 ..< int(count):
+    children.add(data[index])
+  true
 
 
 # Copies root dimensions and records a failure stage when the connection or reply is unavailable.
@@ -465,6 +523,31 @@ proc requestFailed(query: var X11SnapshotQuery, reason: string): bool =
 
 proc atom*(query: var X11SnapshotQuery, name: string, value: var uint32): bool =
   query.isOpen() and intern(cast[ptr XcbConnection](query.connection), name, value)
+
+
+# Copies native activation completion for populated public deactivation markers.
+# The XCB-owned reply is freed here; malformed or truncated properties have no authority.
+
+proc tryActiveGroups*(query: var X11SnapshotQuery, groups: var seq[uint32]): bool =
+  groups.setLen(0)
+  var property: uint32
+  if not query.atom("CIRRUS_ACTIVE_GROUPS", property):
+    return false
+  let connection = cast[ptr XcbConnection](query.connection)
+  var error: ptr XcbGenericError
+  let reply = xcb_get_property_reply(connection,
+    xcb_get_property(connection, 0, query.root, property, XcbAtomAny, 0, 65536), addr error)
+  defer:
+    if error != nil: c_free(error)
+    if reply != nil: c_free(reply)
+  if error != nil or reply == nil or reply.format != 32 or reply.propertyType != XcbAtomInteger or
+      reply.bytesAfter != 0 or reply.valueLen == 0 or
+      xcb_get_property_value_length(reply) != int(reply.valueLen) * sizeof(uint32):
+    return false
+  let values = cast[ptr UncheckedArray[uint32]](xcb_get_property_value(reply))
+  for index in 0 ..< int(reply.valueLen):
+    groups.add(values[index])
+  true
 
 
 # Submits and checks one action message, closing the query transport on send or flush failure.

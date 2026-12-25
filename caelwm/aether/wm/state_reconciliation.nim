@@ -2,6 +2,7 @@ import std/os
 import std/options
 import std/strutils
 import std/tables
+import std/sets
 
 import group as policyGroup
 import window_query
@@ -172,9 +173,64 @@ proc reconcileCurrent(
     result = false
 
 
-# Reconciles filesystem membership and current-group state from a validated managed snapshot.
+# Removes obsolete public markers only from a fresh observation under group activity exclusion.
+# Empty groups invalidate markers; populated groups require completed native activation.
 
-proc reconcileSnapshot*(snapshot: WmSnapshot): bool =
+proc reconcileActivity(snapshot: WmSnapshot, root: string, groupCount: int,
+    activeGroups: Option[seq[uint32]]): bool =
+  result = true
+  let markers = root & ":deactivated"
+  if not dirExists(markers):
+    return
+  var populated: HashSet[uint32]
+  var havePopulation = false
+  try:
+    for kind, path in walkDir(markers):
+      if kind != pcDir:
+        continue
+      let name = lastPathPart(path)
+      var number: int
+      try:
+        number = parseInt(name)
+      except ValueError:
+        continue
+      if number <= 0 or number >= groupCount or name != $number:
+        continue
+      if not havePopulation:
+        for client in snapshot.clients:
+          populated.incl(client.group)
+        havePopulation = true
+      let nativeActive = activeGroups.isSome and uint32(number) in activeGroups.get()
+      if uint32(number) notin populated or nativeActive:
+        try:
+          removeDir(path)
+        except CatchableError:
+          result = false
+  except CatchableError:
+    result = false
+
+
+# Requests native completion evidence for any populated public deactivation marker.
+# One visible member cannot establish that the remaining group maps have succeeded.
+
+proc needsActivityObservation*(snapshot: WmSnapshot): bool =
+  let root = getEnv("GROUP") & ":deactivated"
+  # Independent CLI processes can create markers between refreshes. Reuse only
+  # within this observation; never retain an absent result beyond the GROUP lock.
+  var checked: HashSet[uint32]
+  for client in snapshot.clients:
+    if client.group != 0 and client.group != NullGroup and
+        client.group notin checked:
+      checked.incl(client.group)
+      if dirExists(root / $client.group):
+        return true
+
+
+# Reconciles membership and current-group state; stored retries cannot change activity markers.
+# Activity requires exclusion held from before acquisition of this fresh native snapshot.
+
+proc reconcileSnapshot*(snapshot: WmSnapshot, freshActivity = false,
+    activeGroups = none(seq[uint32])): bool =
   let groupRoot = getEnv("GROUP")
   if groupRoot.len == 0:
     return false
@@ -217,6 +273,9 @@ proc reconcileSnapshot*(snapshot: WmSnapshot): bool =
         membershipSuccess = false
 
   var success = membershipSuccess
+  if freshActivity and not reconcileActivity(snapshot, groupRoot, groupCount,
+      activeGroups):
+    success = false
   if not reconcileCurrent(snapshot, groupRoot, groupCount, membershipSuccess):
     success = false
   success
