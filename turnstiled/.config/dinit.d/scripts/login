@@ -25,11 +25,13 @@ if [ -e "$BOOTWM" ] ;then  # SEE: console-login
 	(sleep 300; x $(cat "$BOOTWM")) &
 fi
 
-exists mpd && mpc play
-echo
-sv -u | sed -u 's/$/\r/'   # NOTE: manual replacement for above console stty -F opost onlcr
-echo
-exists remind && reminder
-echo
+{
+	exists mpd && mpc play
+	echo
+	sv -u
+	echo
+	exists remind && reminder
+	echo
+} | sed -u 's/$/\r/'       # NOTE: explicit replacement for above console stty -F opost onlcr
 
 # kak: filetype=sh
