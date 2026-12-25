@@ -1,7 +1,8 @@
-type    = scripted
-command = /usr/local/libexec/fs-fstab-retry
-depends-on: early-fs-pre.target
-depends-ms: early-fs-fsck
-waits-for: early-fs-zfs
-waits-for: early-fs-btrfs
-waits-for: early-root-rw.target
+type       = scripted
+command    = /usr/local/libexec/fs-fstab-retry
+log-type   = buffer
+depends-on = early-fs-pre.target
+depends-ms = early-fs-fsck
+waits-for  = early-fs-zfs
+waits-for  = early-fs-btrfs
+waits-for  = early-root-rw.target
