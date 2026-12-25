@@ -15,7 +15,7 @@ WM=$HOME/.windowmanager
 DOTS=0.75                # ... draw interval
 
 SEAT=/tmp/console:width
-stty size < "/dev/$(cat /sys/class/tty/tty0/active)" | cut -d' ' -f2 >$SEAT
+stty size < "/dev/$(cat /sys/class/tty/tty0/active)" | cut -d' ' -f2 >$SEAT  # NOTE: character columns (not pixel width)
 
 # sh -c 'cd /usr/share/figlet; for i in *tlf ;do toilet -F gay -f $i $(cat $WM); echo $i; read prompt ;done'
 font=pagga

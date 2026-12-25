@@ -11,37 +11,52 @@
 # NOTE: set /sys/devices/system/cpu/*/cpufreq/scaling_governor to "performance"
 
 STREAM=$FIFO/cpu_profiler
-default=5                        # profile ryzen 5.[${default}-9] GHz range
-interval=3                       # cumulative polling interval
-subinterval=0.0333               # cpu polling slice
-oscillation=1                    # 0=none, 1,2
+default=5                                # profile ryzen 5.[${default}-9] GHz range
+interval=3                               # cumulative polling interval
+subinterval=0.0333                       # cpu polling slice
+oscillation=$(recipe -c cpu_profiler 2)  # 0=none, 1,2
+cleanup=true
 
 case $1 in
 	-0 ) oscillation=0; shift ;;  # every interval
 	-1 ) oscillation=1; shift ;;  # only unique GHz
-	-* ) oscillation=2; shift ;;  # suppress GHz oscillation
+	-2 ) oscillation=2; shift ;;  # suppress GHz oscillation
+	-* ) oscillation=0; shift; cleanup=false ;;
 esac
 
 mkfifo()  { [ -e $1 ] && rm -rf $1; mkdir -p ${1%/*}; /bin/mkfifo $1; }
 
 # find all PIDs excluding the current PID ($$) and parent PID ($PPID)
 cleanup() {
+	$cleanup || return
 	PIDS=$(pgrep -f "$(basename "$0")" | grep -v -E "^($$|$PPID)$")
 	[ -n "$PIDS" ] && kill -9 $PIDS
 }
 
 case $1 in
 	stream )
+		header() {
+			printf '\0337'              # save cursor
+			printf '\033[1;1H\033[2K'   # clear header line
+			printf "${white}Peak GHz osc ≤$1 / Threads ≥${threshold%??}"
+			printf "\033[2;r\033[2;1H"  # \033[2;r restrict scrolling to row 2 through bottom
+			printf '\0338'              # restore cursor
+		}
+
 		clear
 		threshold=${2%???}.${2#?}
-		echo "${white} Peak GHz @osc $3/Threads ≥${threshold%??}"
-		printf "\033[2;r\033[2;1H"  # \033[2;r restrict scrolling to row 2 through bottom
+		header $3
+		printf '\033[2;1H'
 
+		trap "header $3" WINCH
 		trap 'printf "\033[r"' EXIT
 		trap 'rm -f $STREAM' EXIT HUP INT TERM
 		trap 'kill 0' EXIT HUP INT TERM
 
-		cat $STREAM | sed "/5\.[0-5]/s/5\./${white}&/; /5\.6/s/5.*/${GREY}&/; /5\.7/s/5.*/${grey}&/; /5\.8[0-4]/s/5.*/${yellow}&/; /5\.8[5-9]/s/5.*/${YELLOW}&/; /5\.9/s/5.*/${GREEN}&/"
+		cat $STREAM | while IFS= read -r line ;do
+			header $3  # handle (alacritty) window resizing
+			echo "$line" | sed "/5\.[0-5]/s/5\./${white}&/; /5\.6/s/5.*/${GREY}&/; /5\.7/s/5.*/${grey}&/; /5\.8[0-4]/s/5.*/${yellow}&/; /5\.8[5-9]/s/5.*/${YELLOW}&/; /5\.9/s/5.*/${GREEN}&/"
+		done
 		;;
 	*      )
 		cleanup
